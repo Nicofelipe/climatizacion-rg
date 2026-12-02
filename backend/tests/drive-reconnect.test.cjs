@@ -5,6 +5,8 @@ const {createDriveAttempt}=require('../src/services/driveOAuthState.service.ts')
 let account={RoleName:'ADMIN',PasswordVersion:0,MustChangePassword:false,Deadline:null};
 let savedCredential;
 let savedFolder;
+let storage = { Id: 5, RootFolderId: 'existing-company-folder' };
+let createdFolders = 0;
 function stub(relativePath, exports) {
   const filename = require.resolve(relativePath);
   require.cache[filename] = { id: filename, filename, loaded: true, exports };
@@ -13,14 +15,14 @@ stub('../src/config/googleOAuth.ts', { googleOAuthClient: {
   getToken: async () => ({ tokens: { refresh_token: 'test-only-token' } }),
 } });
 stub('../src/services/storage.service.ts', {
-  getCompanyStorage: async () => ({ Id: 5, RootFolderId: 'existing-company-folder' }),
+  getCompanyStorage: async () => storage,
   ensureGoogleDriveStorage: async () => ({ Id: 5 }),
-  upsertGoogleDriveStorage: async (companyId, folder) => { savedFolder = { companyId, folder }; },
+  upsertGoogleDriveStorage: async (companyId, folder) => { savedFolder = { companyId, folder }; return { Id: 9, RootFolderId: folder }; },
 });
 stub('../src/services/storageCredential.service.ts', {
   upsertStorageCredential: async (id, token) => { savedCredential = { id, token }; },
 });
-stub('../src/services/googleDrive.service.ts', {validateDriveRefreshToken:async()=>{}});
+stub('../src/services/googleDrive.service.ts', {validateDriveRefreshToken:async()=>{},createDriveRootFolder:async()=>{createdFolders++;return 'folder-created-by-app';}});
 stub('../src/services/passwordPolicy.service.ts',{getPasswordAccount:async()=>account,passwordPolicy:()=>({expired:false})});
 const { googleDriveCallbackController, updateGoogleDriveStorageController } = require('../src/controllers/storage.controller.ts');
 test('Drive reconnect retains configured folder without Picker parameters', async () => {
@@ -65,4 +67,22 @@ test('administrator cannot change folder through API', async () => {
   assert.equal(res.code, 403);
   assert.equal(res.body.code, 'STORAGE_FOLDER_LOCKED');
   assert.equal(savedFolder, undefined);
+});
+
+test('first Drive connection creates the app folder and stores the credential', async () => {
+  const previous = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'isolated-drive-test-secret';
+  storage = null; savedFolder = undefined; savedCredential = undefined; createdFolders = 0;
+  try {
+    const state = createDriveAttempt(3,7,0);
+    const res = { status(code) { this.code = code; return this; }, type() { return this; }, send(body) { this.body = body; return this; }, json(body) { this.body = body; return this; } };
+    await googleDriveCallbackController({ query: { code: 'test-code', state, folderId: 'attacker-folder' } }, res);
+    assert.equal(res.code, 200);
+    assert.equal(createdFolders, 1);
+    assert.deepEqual(savedFolder, { companyId: 3, folder: 'folder-created-by-app' });
+    assert.equal(savedCredential.id, 9);
+  } finally {
+    storage = { Id: 5, RootFolderId: 'existing-company-folder' };
+    if (previous === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous;
+  }
 });

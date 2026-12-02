@@ -4,9 +4,9 @@ import { createDriveAttempt,consumeDriveAttempt } from '../services/driveOAuthSt
 import { getPasswordAccount,passwordPolicy } from '../services/passwordPolicy.service';
 import { googleOAuthClient } from '../config/googleOAuth';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
-import { validateGoogleDriveFolder,validateDriveRefreshToken } from '../services/googleDrive.service';
+import { createDriveRootFolder,validateGoogleDriveFolder,validateDriveRefreshToken } from '../services/googleDrive.service';
 import {
-    getCompanyStorage,
+    getCompanyStorage, upsertGoogleDriveStorage,
 } from '../services/storage.service';
 import { upsertStorageCredential } from '../services/storageCredential.service';
 import { safeErrorMessage } from '../utils/storageError';
@@ -116,12 +116,7 @@ export async function connectGoogleDriveController(
       throw new Error('JWT_SECRET is not configured');
     }
 
-    const storage = await getCompanyStorage(req.user.companyId);
-    if (!storage?.RootFolderId) {
-      res.status(409).json({ message: 'La carpeta de respaldo debe ser configurada por el responsable técnico antes de renovar el acceso.' });
-      return;
-    }
-
+    // Sin carpeta todavía: al autorizar, la app crea la suya en el Drive de quien autoriza.
     const account=await getPasswordAccount(req.user.companyId,req.user.userId);
     if(!account||account.RoleName!=='ADMIN'||passwordPolicy(account).expired){res.sendStatus(403);return;}
     const state=createDriveAttempt(req.user.companyId,req.user.userId,account.PasswordVersion);
@@ -187,14 +182,8 @@ export async function googleDriveCallbackController(
       return;
     }
 
-    // Reconnection can renew credentials only; folder IDs from the request are ignored.
+    // Una reconexión solo renueva el permiso: nunca se toma una carpeta desde la URL.
     const existingStorage = await getCompanyStorage(decoded.companyId);
-    if (!existingStorage?.RootFolderId) {
-      res.status(400).json({
-        message: 'La carpeta de respaldo no está configurada. Contacta al responsable técnico.',
-      });
-      return;
-    }
 
     /*
      * Intercambiamos el authorization code por los
@@ -211,20 +200,22 @@ export async function googleDriveCallbackController(
       return;
     }
 
-    // Check the new account can access the fixed folder before replacing a
-    // working credential. No folder or account identifiers come from the URL.
-    await validateDriveRefreshToken(existingStorage.RootFolderId,tokens.refresh_token);
+    // Primera conexión: la app crea su carpeta principal. Si ya existe, se comprueba que la cuenta
+    // autorizada pueda abrirla antes de reemplazar un permiso que funciona.
+    let storage = existingStorage;
+    if (!storage?.RootFolderId) storage = await upsertGoogleDriveStorage(decoded.companyId, await createDriveRootFolder(tokens.refresh_token));
+    else await validateDriveRefreshToken(storage.RootFolderId,tokens.refresh_token);
 
     /*
      * Guardamos el refresh token cifrado.
      */
     await upsertStorageCredential(
-      existingStorage.Id,
+      storage.Id,
       tokens.refresh_token,
       {companyId:decoded.companyId,userId:decoded.userId,passwordVersion:decoded.passwordVersion}
     );
 
-    res.status(200).type('html').send('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drive conectado</title><body style="font-family:system-ui;padding:40px;max-width:560px;margin:auto"><h1>Google Drive conectado</h1><p>La autorización se actualizó correctamente. Puedes cerrar esta pestaña y volver al formulario de la boleta para guardarla.</p></body></html>');
+    res.status(200).type('html').send('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drive conectado</title><body style="font-family:system-ui;padding:40px;max-width:560px;margin:auto"><h1>Google Drive conectado</h1><p>Listo: las fotos de las boletas se guardarán en la carpeta «Clepit Gestión de Boletas» de tu Drive, ordenadas por año y mes. Cierra esta pestaña y vuelve a la app.</p></body></html>');
   } catch (error) {
     console.error(
       'Google Drive OAuth callback error:',

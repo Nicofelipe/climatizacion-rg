@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FileProvider } from './file.service';
 import { deleteGoogleDriveFile, getGoogleDriveClient, moveExpenseFileInGoogleDrive, uploadExpenseFileToGoogleDrive } from './googleDrive.service';
+import { getCompanyStorage } from './storage.service';
+import { getStorageRefreshToken } from './storageCredential.service';
 
 /**
  * Respaldo de las fotos. Google Drive es el destino normal; LOCAL guarda en una carpeta privada del servidor
@@ -11,6 +13,17 @@ import { deleteGoogleDriveFile, getGoogleDriveClient, moveExpenseFileInGoogleDri
  */
 export function storageProvider(): FileProvider {
   return process.env.RECEIPT_STORAGE === 'local' ? 'LOCAL' : 'GOOGLE_DRIVE';
+}
+
+/**
+ * Destino de una foto nueva: Drive si la empresa ya lo conectó; si no, el servidor. Así la app funciona
+ * desde el primer día y, al conectar Drive, las siguientes fotos van a sus carpetas sin tocar nada más.
+ */
+export async function receiptDestination(companyId: number): Promise<FileProvider> {
+  if (storageProvider() === 'LOCAL') return 'LOCAL';
+  const storage = await getCompanyStorage(companyId);
+  if (!storage?.IsActive || !storage.RootFolderId) return 'LOCAL';
+  return await getStorageRefreshToken(storage.Id) ? 'GOOGLE_DRIVE' : 'LOCAL';
 }
 const localRoot = () => path.resolve(process.env.RECEIPT_STORAGE_DIR ?? 'receipts');
 
@@ -30,7 +43,7 @@ export async function storeReceipt(input: {
   companyId: number; expenseId: number; receiptNumber: string; expenseDate: string;
   localFilePath: string; fileName: string; mimeType: string;
 }): Promise<{ provider: FileProvider; id: string }> {
-  if (storageProvider() === 'GOOGLE_DRIVE') {
+  if (await receiptDestination(input.companyId) === 'GOOGLE_DRIVE') {
     const file = await uploadExpenseFileToGoogleDrive(input);
     return { provider: 'GOOGLE_DRIVE', id: file.id };
   }

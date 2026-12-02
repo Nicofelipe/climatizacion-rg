@@ -28,6 +28,8 @@ stub('../src/services/googleDrive.service.ts', {
   },
 });
 let imageUsed = false;
+stub('../src/services/storage.service.ts', { getCompanyStorage: async () => ({ Id: 1, IsActive: true, RootFolderId: 'company-folder' }) });
+stub('../src/services/storageCredential.service.ts', { getStorageRefreshToken: async () => 'test-only-token' });
 stub('../src/services/supplier.service.ts', { parseSupplier: () => ({}), resolveSupplier: async () => null });
 stub('../src/services/file.service.ts', {
   isReceiptImageUsed: async () => imageUsed,

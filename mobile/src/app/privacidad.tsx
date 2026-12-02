@@ -39,7 +39,7 @@ const sections: [string, string[]][] = [
     'Puedes quitar el acceso de la app a tu cuenta de Google en cualquier momento desde myaccount.google.com/permissions.',
   ]],
   ['Contacto', [
-    'Para consultas sobre privacidad escribe a la administración de tu empresa o a panconpototo@gmail.com.',
+    'Para consultas sobre privacidad escribe a la administración de tu empresa. El correo de contacto también aparece en la pantalla de Google al iniciar sesión.',
   ]],
 ];
 

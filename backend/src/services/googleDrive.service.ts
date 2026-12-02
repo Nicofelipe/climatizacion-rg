@@ -13,6 +13,24 @@ export async function validateDriveRefreshToken(folderId:string,refreshToken:str
   if(result.data.trashed||result.data.mimeType!=='application/vnd.google-apps.folder')throw new Error('DRIVE_FOLDER_UNAVAILABLE');
 }
 
+/** Nombre de la carpeta principal que la app crea en el Drive del administrador. */
+export const DRIVE_ROOT_FOLDER_NAME = 'Clepit Gestión de Boletas';
+
+/**
+ * Crea la carpeta principal en "Mi unidad" con la cuenta recién autorizada.
+ * Con el permiso drive.file la app solo ve lo que ella misma crea, por eso la carpeta la crea la app.
+ */
+export async function createDriveRootFolder(refreshToken: string) {
+  const auth = new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.GOOGLE_REDIRECT_URI);
+  auth.setCredentials({ refresh_token: refreshToken });
+  const result = await google.drive({ version: 'v3', auth }).files.create({
+    requestBody: { name: DRIVE_ROOT_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' },
+    fields: 'id',
+  });
+  if (!result.data.id) throw new Error('DRIVE_FOLDER_UNAVAILABLE');
+  return result.data.id;
+}
+
 async function getExpenseOwnerName(companyId: number, expenseId: number) {
   const rows = await executeQuery<{ FirstName: string; LastName: string; ReceiptNumber: string }>(`
     SELECT u.FirstName, u.LastName, e.ReceiptNumber FROM dbo.Expense e
