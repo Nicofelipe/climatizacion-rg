@@ -55,8 +55,9 @@ export default function Dashboard() {
             <Text style={s.heroLabel}>{company ? 'Gasto de la empresa' : 'Mi gasto'} · {mode === 'year' ? data.periodLabel : monthLabel(month)}</Text>
             <Text style={[s.heroTotal, wide && { fontSize: 46, lineHeight: 54 }]} adjustsFontSizeToFit numberOfLines={1}>{formatCurrency(data.total)}</Text>
             <View style={[kit.row, { gap: 7 }]}>
-              <Ionicons name={data.changePercent === null ? 'remove-outline' : data.changePercent > 0 ? 'trending-up-outline' : 'trending-down-outline'} size={18} color={Colors.sunny} />
-              <Text style={s.heroHint}>{data.changePercent === null ? `Sin gasto en el ${data.comparisonLabel}` : `${data.changePercent > 0 ? '+' : ''}${data.changePercent}% que el ${data.comparisonLabel}`}</Text>
+              {/* Sin gastos aún en el período, un "−100%" asusta y no informa nada. */}
+              <Ionicons name={data.changePercent === null || !data.total ? 'remove-outline' : data.changePercent > 0 ? 'trending-up-outline' : 'trending-down-outline'} size={18} color={Colors.sunny} />
+              <Text style={s.heroHint}>{!data.total ? 'Aún sin gastos en este período' : data.changePercent === null ? `Sin gasto en el ${data.comparisonLabel}` : `${data.changePercent > 0 ? '+' : ''}${data.changePercent}% que el ${data.comparisonLabel}`}</Text>
             </View>
             <View style={s.heroFooter}>
               {[['Boletas', String(data.receiptCount)], ['Total sin IVA', formatCurrency(data.net)], ['IVA', formatCurrency(data.vat)]].map(([label, value]) => <View key={label} style={{ minWidth: 80, flexGrow: 1 }}><Text style={s.heroSmall}>{label}</Text><Text style={s.heroValue}>{value}</Text></View>)}
@@ -73,7 +74,7 @@ export default function Dashboard() {
           const design = statusDesign[state.status];
           return <Pressable key={state.status} accessibilityRole="button" accessibilityLabel={`${design.plural}: ${state.count}`} onPress={() => openList(state.status)} style={({ pressed }) => [kit.card, s.state, pressed && { borderColor: Colors.primary }]}>
             <View style={kit.between}><IconTile icon={design.icon} tone={design.tone} size={36} /><Text style={{ fontSize: 26, fontWeight: '800' }}>{state.count}</Text></View>
-            <View><Text style={{ fontSize: 13, fontWeight: '700' }}>{design.plural}</Text><Text style={kit.caption}>{formatCurrency(state.amount)}</Text></View>
+            <View><Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 13, fontWeight: '700' }}>{design.plural}</Text><Text style={kit.caption}>{formatCurrency(state.amount)}</Text></View>
           </Pressable>;
         })}</View>
 
@@ -105,6 +106,6 @@ const s = StyleSheet.create({
   heroFooter: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, borderTopWidth: 1, borderTopColor: '#1F5C5E', paddingTop: 16, marginTop: 6 },
   heroSmall: { color: Colors.inkSoft, fontSize: 12, lineHeight: 17 },
   heroValue: { color: Colors.white, fontSize: 15, fontWeight: '700' },
-  state: { flex: 1, minWidth: 104, padding: 14, gap: 10 },
+  state: { flex: 1, minWidth: 96, padding: 12, gap: 10 },
   recent: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 11, borderTopWidth: 1, borderTopColor: Colors.border },
 });

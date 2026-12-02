@@ -13,6 +13,9 @@ import { Banner, EmptyState, IconTile, Sheet, styles as kit, useWide } from '@/c
 import ClepitBrand from './ClepitBrand';
 import { dateTime } from '@/utils/dates';
 interface Notice{Id:number;ExpenseId:number;Kind:string;title:string;body:string;ReadAt:string|null;CreatedAt:string}
+// Cada aviso flota una sola vez por sesión, aunque la pantalla se vuelva a montar al navegar.
+const toasted=new Set<number>();
+
 export default function NotificationCenter(){
  const {token,user}=useAuth();const[items,setItems]=useState<Notice[]>([]),[count,setCount]=useState(0),[visible,setVisible]=useState(false),[notice,setNotice]=useState<Notice|null>(null),[error,setError]=useState('');
  const rotation=useRef(new Animated.Value(0)).current;
@@ -24,7 +27,7 @@ export default function NotificationCenter(){
   let alive=true,busy=false;known.current=new Set();setItems([]);setCount(0);setNotice(null);
   const refresh=async()=>{if(!alive||busy||AppState.currentState==='background'||AppState.currentState==='inactive')return;busy=true;
    try{const result=await load();if(!alive||!result)return;setError('');setItems(result.notifications);setCount(result.unreadCount);
-    const added=result.notifications.find(item=>!item.ReadAt&&!known.current.has(item.Id));if(added)setNotice(added);
+    const added=result.notifications.find(item=>!item.ReadAt&&!known.current.has(item.Id)&&!toasted.has(item.Id));if(added){toasted.add(added.Id);setNotice(added);}
     known.current=new Set(result.notifications.map(item=>item.Id));
     setNotice(current=>current&&result.notifications.some(item=>item.Id===current.Id&&!item.ReadAt)?current:null);
    }catch{if(alive)setError('No fue posible actualizar las notificaciones.');}finally{busy=false;}
