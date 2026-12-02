@@ -102,7 +102,7 @@ export async function updateExpenseController(req: AuthenticatedRequest, res: Re
         const before = updated;
         await attempt('Expense update rollback error', () => rollbackUpdatedExpense({
           companyId, expenseId, expenseTypeId: before.ExpenseTypeId, supplierId: before.SupplierId, documentType: before.DocumentType,
-          receiptNumber: before.ReceiptNumber, expenseDate: dateOnly(before.ExpenseDate), netAmount: before.NetAmount, vatAmount: before.VatAmount,
+          receiptNumber: before.ReceiptNumber, expenseDate: dateOnly(before.ExpenseDate), netAmount: before.NetAmount, vatAmount: before.VatAmount, specificTaxAmount: Number(before.SpecificTaxAmount ?? 0),
           vatSource: before.VatSource, totalAmount: before.TotalAmount, description: before.Description,
         }));
       }

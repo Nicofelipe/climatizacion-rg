@@ -9,12 +9,16 @@ Montos en pesos enteros. **Total sin IVA = Total − IVA** siempre; en documento
 | Opción | Cuándo | Cálculo |
 |---|---|---|
 | 19% incluido | Boleta o factura afecta | Neto = total ÷ 1,19 redondeado; IVA = el resto |
-| El que muestra la boleta | Combustible, exentos u otros impuestos | Se copia. Nunca puede superar 19/119 del total (+$1 de redondeo) |
+| Combustible | Boleta o factura de combustible | IVA = 19% incluido en (total − impuesto específico). El impuesto específico se copia de la boleta y queda registrado aparte |
+| El que muestra la boleta | Exentos u otros impuestos | Se copia. Nunca puede superar 19/119 del total (+$1 de redondeo) |
 | Exenta | Documento exento | IVA = 0 |
 | No lo indica | No se puede saber | IVA = 0, y el Excel avisa que debe revisarse |
 
-- Cada tipo de gasto propone una opción: **combustible** propone «No lo indica», porque su total incluye impuesto específico y el
-  19% calculado sería falso. Los demás proponen «19% incluido».
+- Cada tipo de gasto propone una opción: **combustible** propone «Combustible» y pide el impuesto específico; los demás proponen «19% incluido».
+- **Combustible:** el impuesto específico (Ley 18.502) no forma parte de la base del IVA. Ejemplo: total $30.000 con $4.500 de impuesto
+  específico → base $25.500 → IVA $4.071 → total sin IVA $25.929. Si la boleta no muestra el impuesto específico, se elige «No lo indica».
+- El lector reconoce «Imp. específico», «Impto. Esp.», «IEC» e «I.E.C.». Si el IVA impreso no cuadra con la regla, avisa para revisar.
+- El Excel muestra la columna **Impuesto específico** y su total.
 - Las boletas anteriores a la versión 1.2 conservan sus montos. Las de combustible antiguas tienen el IVA calculado al 19%: conviene
   revisarlas con la contadora y corregirlas desde su historial si corresponde.
 - Una corrección administrativa conserva la opción de IVA, salvo que se cambie. Si el IVA era impreso y cambia el total, hay que indicarlo de nuevo.

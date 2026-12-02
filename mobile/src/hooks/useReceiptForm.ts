@@ -12,22 +12,25 @@ import { HIGH_AMOUNT } from '@/utils/currency';
 
 export interface ReceiptFields {
   documentType: DocumentType; receiptNumber: string; expenseDate: string; totalAmount: string;
-  typeId: number | null; vatSource: VatSource; vatAmount: string;
+  typeId: number | null; vatSource: VatSource; vatAmount: string; specificTaxAmount: string;
   supplierName: string; supplierRut: string; description: string;
 }
 export type FieldErrors = Partial<Record<keyof ReceiptFields | 'image', string>>;
 
 const empty: ReceiptFields = {
   documentType: 'BOLETA', receiptNumber: '', expenseDate: '', totalAmount: '', typeId: null,
-  vatSource: 'CALCULATED', vatAmount: '', supplierName: '', supplierRut: '', description: '',
+  vatSource: 'CALCULATED', vatAmount: '', specificTaxAmount: '', supplierName: '', supplierRut: '', description: '',
 };
 
 /** Total sin IVA e IVA con la misma regla del servidor (backend/src/utils/receiptTax.ts). */
-export function taxPreview(fields: Pick<ReceiptFields, 'totalAmount' | 'vatSource' | 'vatAmount'>) {
+export function taxPreview(fields: Pick<ReceiptFields, 'totalAmount' | 'vatSource' | 'vatAmount'> & { specificTaxAmount?: string }) {
   const total = Number(fields.totalAmount);
   if (!total) return null;
-  const vat = fields.vatSource === 'CALCULATED' ? includedVat(total) : fields.vatSource === 'RECEIPT' ? Number(fields.vatAmount) : 0;
-  return { total, vat, net: total - vat };
+  // Combustible: el impuesto específico no lleva IVA, así que el 19% se aplica al resto.
+  const specific = fields.vatSource === 'FUEL' ? Number(fields.specificTaxAmount) || 0 : 0;
+  const vat = fields.vatSource === 'CALCULATED' ? includedVat(total) : fields.vatSource === 'RECEIPT' ? Number(fields.vatAmount)
+    : fields.vatSource === 'FUEL' && specific < total ? includedVat(total - specific) : 0;
+  return { total, vat, net: total - vat, specific };
 }
 
 export function validateReceipt(fields: ReceiptFields, hasImage: boolean): FieldErrors {
@@ -44,6 +47,11 @@ export function validateReceipt(fields: ReceiptFields, hasImage: boolean): Field
     const vat = Number(fields.vatAmount);
     if (!vat) errors.vatAmount = 'Copia el IVA que aparece en la boleta.';
     else if (total && vat > includedVat(total) + 1) errors.vatAmount = 'Ese IVA es mayor que el posible para el total. Revísalo en la boleta.';
+  }
+  if (fields.vatSource === 'FUEL') {
+    const specific = fields.specificTaxAmount.trim();
+    if (!specific) errors.specificTaxAmount = 'Copia el impuesto específico de la boleta (si no aparece, elige otra opción de IVA).';
+    else if (total && Number(specific) >= total) errors.specificTaxAmount = 'El impuesto específico debe ser menor que el total.';
   }
   if (fields.supplierRut.trim() && !validRut(fields.supplierRut)) errors.supplierRut = 'El RUT no es válido. Revisa el dígito verificador o déjalo vacío.';
   else if (fields.supplierRut.trim() && !fields.supplierName.trim()) errors.supplierName = 'Escribe el nombre del comercio.';
@@ -103,6 +111,7 @@ export function useReceiptForm(editId?: number) {
         documentType: expense.DocumentType, receiptNumber: expense.ReceiptNumber, expenseDate: expense.ExpenseDate.slice(0, 10),
         totalAmount: String(Number(expense.TotalAmount)), typeId: expense.ExpenseTypeId, vatSource: expense.VatSource,
         vatAmount: expense.VatSource === 'RECEIPT' ? String(Number(expense.VatAmount)) : '',
+        specificTaxAmount: expense.VatSource === 'FUEL' ? String(Number(expense.SpecificTaxAmount ?? 0)) : '',
         supplierName: expense.SupplierName ?? '', supplierRut: expense.SupplierRut ?? '', description: expense.Description ?? '',
       });
       // Al editar, una foto nueva no reemplaza los datos ya guardados.
@@ -132,6 +141,7 @@ export function useReceiptForm(editId?: number) {
         const suggested = expenseTypes.find(item => item.id === next.typeId)?.vatDefault ?? 'CALCULATED';
         next.vatSource = value.vatSource ?? suggested;
         next.vatAmount = value.vatSource === 'RECEIPT' ? value.vatAmount : '';
+        next.specificTaxAmount = value.specificTaxAmount;
       }
       return next;
     });
@@ -209,6 +219,7 @@ export function useReceiptForm(editId?: number) {
       const data: CreateExpenseRequest = {
         expenseTypeId: fields.typeId!, documentType: fields.documentType, receiptNumber: fields.receiptNumber.trim(), expenseDate: fields.expenseDate,
         totalAmount: Number(fields.totalAmount), vatSource: fields.vatSource, vatAmount: Number(fields.vatAmount) || null,
+        specificTaxAmount: fields.vatSource === 'FUEL' ? Number(fields.specificTaxAmount) : null,
         supplierName: fields.supplierName.trim() || null, supplierRut: validRut(fields.supplierRut), description: fields.description.trim() || null,
         imageUri: image?.uri, imageMimeType: image?.mimeType,
       };

@@ -22,7 +22,7 @@ const fixtureQuery = async (sql, params) => {
   const fixture = `
     SET NOCOUNT ON;
     CREATE TABLE #Expense (
-      Id int, CompanyId int, UserId int, ExpenseTypeId int, SupplierId int, DocumentType nvarchar(10) DEFAULT N'BOLETA', VatSource nvarchar(12) DEFAULT N'CALCULATED', ReceiptKey AS ReceiptNumber,
+      Id int, CompanyId int, UserId int, ExpenseTypeId int, SupplierId int, DocumentType nvarchar(10) DEFAULT N'BOLETA', VatSource nvarchar(12) DEFAULT N'CALCULATED', SpecificTaxAmount decimal(18,0) NOT NULL DEFAULT 0, ReceiptKey AS ReceiptNumber,
       ReceiptNumber nvarchar(50), ExpenseDate date, TaxRate decimal(5,2),
       NetAmount decimal(18,2), VatAmount decimal(18,2), TotalAmount decimal(18,2),
       Description nvarchar(500), Status nvarchar(20), IsDeleted bit,

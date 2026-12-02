@@ -3,7 +3,7 @@ import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { getExpenseById } from '../services/expense.service';
 import { correctExpense, getExpenseHistory, syncCorrectedExpense } from '../services/expenseCorrection.service';
 import { lockExpenseOperation } from '../services/expenseOperationLock.service';
-import { parseVat, receiptTax, VatSource } from '../utils/receiptTax';
+import { parseSpecificTax, parseVat, receiptTax, VatSource } from '../utils/receiptTax';
 import { receiptSubmissionError } from '../utils/receiptSubmission';
 import { formErrorMessage } from './expenseForm';
 
@@ -54,11 +54,13 @@ export async function correctExpenseController(req: AuthenticatedRequest, res: R
       }
       vat = { source: 'RECEIPT', vat: Number(current.VatAmount) };
     } else vat = parseVat(body.vatSource, body.vatAmount, current.VatSource);
-    receiptTax(body.totalAmount, vat.source, vat.vat);
+    // Combustible: sin un impuesto específico nuevo se conserva el registrado.
+    const specificTaxAmount = parseSpecificTax(vat.source, body.specificTaxAmount ?? (vat.source === current.VatSource ? Number(current.SpecificTaxAmount ?? 0) : undefined));
+    receiptTax(body.totalAmount, vat.source, vat.vat, specificTaxAmount);
     await correctExpense({
       companyId: req.user.companyId, userId: req.user.userId, expenseId: id, expenseDate: body.expenseDate, totalAmount: body.totalAmount,
       reason: body.reason.trim(), expectedDate: body.expectedDate, expectedAmount: body.expectedAmount,
-      vatSource: vat.source, vatAmount: vat.vat, expectedVatSource: current.VatSource,
+      vatSource: vat.source, vatAmount: vat.vat, specificTaxAmount, expectedVatSource: current.VatSource,
     });
     let syncPending = false;
     try { await syncCorrectedExpense(req.user.companyId, id); } catch { syncPending = true; }

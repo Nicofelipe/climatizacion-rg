@@ -18,7 +18,7 @@ import { dateTime, readableDate } from '@/utils/dates';
 import { formatRut } from '@/utils/receiptText';
 import { notifyDataRefresh } from '@/utils/refreshEvents';
 
-export const vatLabels: Record<VatSource, string> = { CALCULATED: 'Calculado, 19% incluido', RECEIPT: 'El que muestra el documento', EXEMPT: 'Documento exento', NOT_STATED: 'No informado' };
+export const vatLabels: Record<VatSource, string> = { CALCULATED: 'Calculado, 19% incluido', RECEIPT: 'El que muestra el documento', EXEMPT: 'Documento exento', NOT_STATED: 'No informado', FUEL: 'Combustible, sin impuesto específico' };
 
 function Row({ label, value }: { label: string; value: string }) {
   return <View style={s.row}><Text style={s.label}>{label}</Text><Text selectable style={s.value}>{value}</Text></View>;
@@ -99,6 +99,7 @@ export default function ExpenseDetailScreen() {
             <View style={s.breakdown}>
               <View style={{ flex: 1, minWidth: 110 }}><Text style={kit.caption}>Total sin IVA</Text><Text style={{ fontWeight: '700' }}>{formatCurrency(expense.NetAmount)}</Text></View>
               <View style={{ flex: 1, minWidth: 110 }}><Text style={kit.caption}>IVA · {vatLabels[expense.VatSource]}</Text><Text style={{ fontWeight: '700' }}>{formatCurrency(expense.VatAmount)}</Text></View>
+              {Number(expense.SpecificTaxAmount) ? <View style={{ flex: 1, minWidth: 110 }}><Text style={kit.caption}>Impuesto específico</Text><Text style={{ fontWeight: '700' }}>{formatCurrency(Number(expense.SpecificTaxAmount))}</Text></View> : null}
             </View>
             <View>
               <Row label="Comercio" value={expense.SupplierName ?? 'Sin registrar'} />

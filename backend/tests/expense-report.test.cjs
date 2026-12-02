@@ -8,11 +8,11 @@ test('Excel uses receipt dates and January–December boundaries, with typed amo
  const book=new ExcelJS.Workbook();await book.xlsx.load(annual.buffer);
  const sheet=book.getWorksheet('Boletas aprobadas');assert.deepEqual(sheet.getRows(9,2).map(row=>row.getCell(1).value),[5,2]);assert.equal(sheet.getCell('C9').type,ExcelJS.ValueType.String);assert.equal(sheet.getCell('D9').value,'=1+1');assert.equal(sheet.getCell('H9').value,119);
  assert.deepEqual([sheet.getCell('F12').value,sheet.getCell('G12').value,sheet.getCell('H12').value],[200,38,238]);
- const other=book.getWorksheet('Pendientes y rechazadas');assert.deepEqual(other.getRows(9,2).map(row=>row.getCell(1).value),[4,3]);assert.equal(other.getCell('J9').value,'Rechazada');assert.equal(other.getCell('O9').value,'Foto ilegible');assert.equal(sheet.getCell('M9').value,'76543210-3');assert.equal(sheet.getCell('I9').value,'No informado');assert.equal(sheet.getCell('P9').value,'2026-10-21 21:00');
+ const other=book.getWorksheet('Pendientes y rechazadas');assert.deepEqual(other.getRows(9,2).map(row=>row.getCell(1).value),[4,3]);assert.equal(other.getCell('K9').value,'Rechazada');assert.equal(other.getCell('P9').value,'Foto ilegible');assert.equal(sheet.getCell('N9').value,'76543210-3');assert.equal(sheet.getCell('J9').value,'No informado');assert.equal(sheet.getCell('I9').value,0);assert.equal(sheet.getCell('Q9').value,'2026-10-21 21:00');
  const summary=book.getWorksheet('Resumen');assert.equal(summary.getCell('A4').value,'Empresa de prueba');assert.equal(summary.getCell('E13').value,238);assert.equal(summary.getCell('E15').value,476);assert.equal(summary.getCell('E11').value,119);
  assert.equal(summary.getImages().length,1);assert.match(summary.getCell('A19').value,/1 boleta\(s\) aprobada\(s\) sin IVA informado/);assert.equal(summary.getCell('A21').value,'Aprobado por tipo de gasto');assert.deepEqual([summary.getCell('A22').value,summary.getCell('E22').value],['Materiales',238]);
  assert.notEqual(summary.getCell('F8').fill?.fgColor?.argb,'FF142D4E');
- assert.notEqual(sheet.getCell('Q8').fill?.fgColor?.argb,'FF142D4E');
+ assert.notEqual(sheet.getCell('R8').fill?.fgColor?.argb,'FF142D4E');
  const month=await buildExpenseWorkbook(rows,reportPeriod('2026','10'),'company');assert.equal(month.count,2);
  const empty=await buildExpenseWorkbook([],reportPeriod('2026','10'),'personal');assert.equal(empty.count,0);
 });

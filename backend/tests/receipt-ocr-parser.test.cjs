@@ -161,3 +161,20 @@ test('a VAT that does not match a common receipt asks to check both amounts',()=
  assert.equal(parseReceiptText('COPEC\nTOTAL $30.000\nIVA $3.215').warnings.some(text=>/19%/.test(text)),false);
  assert.equal(parseReceiptText('SUPERMERCADO\nEXENTO $5.000\nTOTAL $16.900\nIVA $1.900').warnings.some(text=>/19%/.test(text)),false);
 });
+
+test('combustible: lee el impuesto específico y calcula el IVA sobre el resto',()=>{
+ // 30.000 con $4.500 de impuesto específico: base 25.500 → IVA 4.071.
+ const a=parseReceiptText('COPEC S.A.\nBOLETA ELECTRONICA N 445566\n24/10/2026\nGASOLINA 93 23,1 LT\nIMP. ESPECIFICO $4.500\nIVA $4.071\nTOTAL $30.000');
+ assert.deepEqual([a.specificTaxAmount,a.vatSource,a.vatAmount,a.totalAmount,a.suggestedType],['4500','FUEL','4071','30000',2]);
+ assert.equal(a.warnings.some(text=>/específico/.test(text)),false);
+ for(const label of ['IMPTO ESPECIFICO: 4.500','IEC $ 4.500','I.E.C. 4.500','IMP ESP COMBUSTIBLE 4.500']){
+  assert.equal(parseReceiptText(`SHELL\n${label}\nTOTAL $30.000`).specificTaxAmount,'4500',label);
+ }
+ // Un IVA impreso que no cuadra con la regla queda avisado.
+ assert.ok(parseReceiptText('COPEC\nIMP. ESPECIFICO 4.500\nIVA 4.790\nTOTAL 30.000').warnings.some(text=>/específico/.test(text)));
+ // El impuesto específico nunca se confunde con el total ni con el IVA.
+ const b=parseReceiptText('PETROBRAS\nIMP. ESPECIFICO 4.500\nTOTAL 30.000');
+ assert.deepEqual([b.totalAmount,b.vatAmount],['30000','']);
+ // Sin impuesto específico impreso no se inventa uno.
+ assert.equal(parseReceiptText('COPEC\nTOTAL $30.000\nIVA $3.215').specificTaxAmount,'');
+});

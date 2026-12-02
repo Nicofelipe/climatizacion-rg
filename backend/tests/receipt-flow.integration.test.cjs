@@ -102,6 +102,13 @@ test('complete receipt flow', { skip, timeout: 180000 }, async t => {
     const vat = async fields => { const r = await create('worker', { ...supplier, ...fields }); return r.status === 201 ? [r.data.expense.NetAmount, r.data.expense.VatAmount, r.data.expense.VatSource] : r.status; };
     assert.deepEqual(await vat({ receiptNumber: number('101'), expenseTypeId: 2, totalAmount: 30000 }), [30000, 0, 'NOT_STATED'], 'combustible sin IVA impreso');
     assert.deepEqual(await vat({ receiptNumber: number('102'), expenseTypeId: 2, totalAmount: 30000, vatAmount: 3200 }), [26800, 3200, 'RECEIPT'], 'combustible con IVA impreso');
+    // Combustible con impuesto específico: 30.000 − 4.500 = 25.500 → IVA 4.071.
+    const fuel = await create('worker', { ...supplier, receiptNumber: number('109'), expenseTypeId: 2, totalAmount: 30000, vatSource: 'FUEL', specificTaxAmount: 4500 });
+    assert.equal(fuel.status, 201, JSON.stringify(fuel.data));
+    assert.deepEqual([fuel.data.expense.NetAmount, fuel.data.expense.VatAmount, fuel.data.expense.SpecificTaxAmount, fuel.data.expense.VatSource], [25929, 4071, 4500, 'FUEL']);
+    assert.equal(await vat({ receiptNumber: number('110'), expenseTypeId: 2, totalAmount: 30000, vatSource: 'FUEL' }), 400, 'combustible sin impuesto específico');
+    assert.equal(await vat({ receiptNumber: number('111'), expenseTypeId: 2, totalAmount: 30000, vatSource: 'FUEL', specificTaxAmount: 30000 }), 400, 'impuesto específico igual al total');
+    assert.deepEqual(await vat({ receiptNumber: number('112'), totalAmount: 11900, vatSource: 'CALCULATED', specificTaxAmount: 999 }), [10000, 1900, 'CALCULATED'], 'el impuesto específico solo cuenta en combustible');
     assert.deepEqual(await vat({ receiptNumber: number('103'), vatSource: 'EXEMPT' }), [11900, 0, 'EXEMPT']);
     assert.deepEqual(await vat({ receiptNumber: number('104'), vatAmount: 0 }), [11900, 0, 'EXEMPT']);
     assert.deepEqual(await vat({ receiptNumber: number('105'), totalAmount: 999 }), [839, 160, 'CALCULATED']);
@@ -200,6 +207,16 @@ test('complete receipt flow', { skip, timeout: 180000 }, async t => {
     assert.equal((await correct({ vatAmount: 3300 })).status, 200);
     const after = (await query('SELECT NetAmount,VatAmount,VatSource FROM dbo.Expense WHERE Id=?;', [fuel.Id]))[0];
     assert.deepEqual([after.NetAmount, after.VatAmount, after.VatSource], [27700, 3300, 'RECEIPT']);
+    // Pasarla a combustible con impuesto específico: 31.000 − 5.000 = 26.000 → IVA 4.151.
+    const toFuel = await call('POST', `/expenses/${fuel.Id}/corrections`, { token: tokens.admin, body: { expenseDate: today, expectedDate: today, expectedAmount: 31000, totalAmount: 31000, reason: 'Es combustible', vatSource: 'FUEL', specificTaxAmount: 5000 } });
+    assert.equal(toFuel.status, 200, JSON.stringify(toFuel.data));
+    const fuelAfter = (await query('SELECT NetAmount,VatAmount,SpecificTaxAmount,VatSource FROM dbo.Expense WHERE Id=?;', [fuel.Id]))[0];
+    assert.deepEqual([fuelAfter.NetAmount, fuelAfter.VatAmount, fuelAfter.SpecificTaxAmount, fuelAfter.VatSource], [26849, 4151, 5000, 'FUEL']);
+    // Cambiar solo el total conserva el impuesto específico registrado.
+    const keep = await call('POST', `/expenses/${fuel.Id}/corrections`, { token: tokens.admin, body: { expenseDate: today, expectedDate: today, expectedAmount: 31000, totalAmount: 32000, reason: 'Total exacto' } });
+    assert.equal(keep.status, 200, JSON.stringify(keep.data));
+    const kept = (await query('SELECT VatAmount,SpecificTaxAmount FROM dbo.Expense WHERE Id=?;', [fuel.Id]))[0];
+    assert.deepEqual([kept.VatAmount, kept.SpecificTaxAmount], [4311, 5000]);
   });
 
   await t.test('a sole administrator is approved automatically; with two, another one reviews', async () => {
@@ -231,8 +248,12 @@ test('complete receipt flow', { skip, timeout: 180000 }, async t => {
     const row = book.getWorksheet('Resumen').getRow(13);
     assert.deepEqual([2, 3, 4, 5].map(c => row.getCell(c).value), [expected.N, Number(expected.S), Number(expected.V), Number(expected.T)]);
     const other = book.getWorksheet('Pendientes y rechazadas');
-    let reasons = 0; other.getColumn(15).eachCell(cell => { if (cell.value === 'Foto ilegible') reasons++; });
+    let reasons = 0; other.getColumn(16).eachCell(cell => { if (cell.value === 'Foto ilegible') reasons++; });
     assert.equal(reasons, 1, 'el motivo de rechazo llega al Excel');
+    const approvedSheet = book.getWorksheet('Boletas aprobadas');
+    assert.equal(approvedSheet.getRow(8).getCell(9).value, 'Impuesto específico');
+    const specific = (await query("SELECT SUM(SpecificTaxAmount) AS E FROM dbo.Expense WHERE CompanyId=? AND IsDeleted=0 AND Status=N'APPROVED';", [ids.a]))[0];
+    assert.equal(approvedSheet.getRow(10 + Number(expected.N)).getCell(9).value, Number(specific.E), 'total de impuesto específico');
     assert.equal((await call('GET', '/reports/expenses?year=2026', { token: tokens.worker })).status, 403);
   });
 

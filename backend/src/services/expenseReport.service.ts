@@ -10,9 +10,10 @@ const registered = (value: unknown) => {
   return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago', dateStyle: 'short', timeStyle: 'short' }).format(parsed) : '';
 };
 const labels: Record<string, string> = { PENDING: 'Pendiente', APPROVED: 'Aprobada', REJECTED: 'Rechazada' };
-const vatLabels: Record<string, string> = { CALCULATED: 'Calculado 19%', RECEIPT: 'Impreso en documento', EXEMPT: 'Exento', NOT_STATED: 'No informado' };
+const vatLabels: Record<string, string> = { CALCULATED: 'Calculado 19%', RECEIPT: 'Impreso en documento', EXEMPT: 'Exento', NOT_STATED: 'No informado', FUEL: 'Combustible: 19% sin impuesto específico' };
 const navy = 'FF0A4F4D', teal = 'FF0B7F7C', light = 'FFDDF5F4', gray = 'FF4A5963', stripe = 'FFF4F8F8';
 const moneyKeys = ['NetAmount', 'VatAmount', 'TotalAmount'] as const;
+const specificTotal = (rows: Expense[]) => rows.reduce((sum, row) => sum + Number(row.SpecificTaxAmount ?? 0), 0);
 const totals = (rows: Expense[]) => moneyKeys.map(key => rows.reduce((sum, row) => sum + Number(row[key]), 0));
 
 function paintRow(row: ExcelJS.Row, last: number, background: string, foreground: string, bold = false) {
@@ -80,7 +81,7 @@ export async function buildExpenseWorkbook(expenses: Expense[], period: ReturnTy
   const unstated = approved.filter(row => row.VatSource === 'NOT_STATED').length;
   const notes = [
     'Boletas aprobadas: detalle exclusivo de los registros aprobados. Pendientes y rechazadas van en una hoja aparte.',
-    'Total sin IVA incluye montos exentos e impuestos específicos (por ejemplo, combustible).',
+    `Total sin IVA incluye montos exentos e impuestos específicos. Impuesto específico de combustible aprobado: $${specificTotal(approved).toLocaleString('es-CL')}; el IVA de combustible se calcula sobre el total menos ese impuesto.`,
     unstated ? `${unstated} boleta(s) aprobada(s) sin IVA informado: su IVA figura en 0 y debe revisarse con el documento.` : 'La aprobación de la empresa no sustituye la revisión de la contadora.',
   ];
   notes.forEach((text, index) => {
@@ -111,14 +112,14 @@ export async function buildExpenseWorkbook(expenses: Expense[], period: ReturnTy
   for (let col = 3; col <= 5; col++) summary.getColumn(col).numFmt = '#,##0';
   summary.pageSetup.printArea = `A1:E${Math.max(19, next - 2)}`;
 
-  const columns = ['ID', 'Fecha boleta', 'Integrante', 'Código boleta', 'Tipo de gasto', 'Total sin IVA', 'IVA', 'Total CLP', 'Origen del IVA', 'Estado',
+  const columns = ['ID', 'Fecha boleta', 'Integrante', 'Código boleta', 'Tipo de gasto', 'Total sin IVA', 'IVA', 'Total CLP', 'Impuesto específico', 'Origen del IVA', 'Estado',
     'Documento', 'Proveedor', 'RUT proveedor', 'Descripción', 'Motivo de rechazo', 'Registrada (hora Chile)'];
   function detail(name: string, values: Expense[], tableName: string) {
     const ws = workbook.addWorksheet(name);
-    ws.columns = [10, 15, 28, 20, 20, 17, 15, 17, 22, 14, 14, 28, 17, 40, 40, 22].map(width => ({ width }));
+    ws.columns = [10, 15, 28, 20, 20, 17, 15, 17, 17, 26, 14, 14, 28, 17, 40, 40, 22].map(width => ({ width }));
     heading(ws, name.toUpperCase(), columns.length);
     const data = values.map(row => [row.Id, date(row.ExpenseDate), row.UserName, row.ReceiptNumber, row.ExpenseTypeName,
-      Number(row.NetAmount), Number(row.VatAmount), Number(row.TotalAmount), vatLabels[row.VatSource] ?? 'Calculado 19%', labels[row.Status] ?? row.Status,
+      Number(row.NetAmount), Number(row.VatAmount), Number(row.TotalAmount), Number(row.SpecificTaxAmount ?? 0), vatLabels[row.VatSource] ?? 'Calculado 19%', labels[row.Status] ?? row.Status,
       row.DocumentType === 'FACTURA' ? 'Factura' : 'Boleta', row.SupplierName ?? '', row.SupplierRut ?? '', row.Description ?? '', row.RejectionReason ?? '', registered(row.CreatedAt)]);
     ws.addTable({ name: tableName, ref: 'A8', headerRow: true, totalsRow: false, style: { theme: 'TableStyleMedium2', showRowStripes: true }, columns: columns.map(column => ({ name: column, filterButton: true })), rows: data });
     ws.getRow(8).height = 30;
@@ -127,11 +128,12 @@ export async function buildExpenseWorkbook(expenses: Expense[], period: ReturnTy
     ws.mergeCells(totalRow.number, 1, totalRow.number, 5);
     totalRow.getCell(1).value = name === 'Boletas aprobadas' ? 'TOTAL APROBADO' : 'TOTAL PENDIENTES Y RECHAZADAS';
     totals(values).forEach((value, index) => { totalRow.getCell(6 + index).value = value; });
+    totalRow.getCell(9).value = specificTotal(values);
     paintRow(totalRow, columns.length, light, teal, true);
     totalRow.height = 30;
-    for (const col of [6, 7, 8]) ws.getColumn(col).numFmt = '#,##0';
+    for (const col of [6, 7, 8, 9]) ws.getColumn(col).numFmt = '#,##0';
     ws.pageSetup.printTitlesRow = '1:8';
-    ws.pageSetup.printArea = `A1:P${totalRow.number}`;
+    ws.pageSetup.printArea = `A1:Q${totalRow.number}`;
     if (!values.length) { ws.mergeCells(9, 1, 9, 5); ws.getCell('A9').value = 'Sin boletas de este estado en el período.'; ws.getCell('A9').font = { italic: true, color: { argb: gray } }; }
   }
   detail('Boletas aprobadas', approved, 'ClepitAprobadas');

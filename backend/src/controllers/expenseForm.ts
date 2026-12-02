@@ -3,13 +3,13 @@ import type { DocumentType } from '../services/expense.service';
 import { expenseTypeVatDefault } from '../services/expense.service';
 import { parseSupplier, SupplierInput } from '../services/supplier.service';
 import { validExpenseFields } from '../utils/expenseInput';
-import { parseVat, receiptTax, VatSource } from '../utils/receiptTax';
+import { parseSpecificTax, parseVat, receiptTax, VatSource } from '../utils/receiptTax';
 import { receiptSubmissionError } from '../utils/receiptSubmission';
 import { driveUnavailableMessage, isDriveAuthorizationError, safeErrorMessage } from '../utils/storageError';
 
 export interface ExpenseForm {
   expenseTypeId: number; documentType: DocumentType; receiptNumber: string; expenseDate: string; totalAmount: number;
-  description: string | null; supplier: SupplierInput; rawVatSource: unknown; rawVat: unknown;
+  description: string | null; supplier: SupplierInput; rawVatSource: unknown; rawVat: unknown; rawSpecificTax: unknown;
 }
 
 /** Lee el formulario multipart (todo llega como texto). Devuelve un mensaje claro si algo falta. */
@@ -32,16 +32,20 @@ export function readExpenseForm(body: Record<string, unknown> = {}): { form: Exp
     form: {
       expenseTypeId, documentType, totalAmount, description, supplier,
       receiptNumber: String(body.receiptNumber), expenseDate: String(body.expenseDate),
-      rawVatSource: body.vatSource, rawVat: body.vatAmount,
+      rawVatSource: body.vatSource, rawVat: body.vatAmount, rawSpecificTax: body.specificTaxAmount,
     },
   };
 }
 
 /** Aplica la regla de IVA del tipo de gasto y comprueba el monto antes de escribir nada. */
-export async function resolveVat(form: ExpenseForm): Promise<{ vatSource: VatSource; vatAmount: number | null }> {
+export async function resolveVat(form: ExpenseForm): Promise<{ vatSource: VatSource; vatAmount: number | null; specificTaxAmount: number | null }> {
   const vat = parseVat(form.rawVatSource, form.rawVat, await expenseTypeVatDefault(form.expenseTypeId));
-  receiptTax(form.totalAmount, vat.source, vat.vat);
-  return { vatSource: vat.source, vatAmount: vat.vat };
+  // Una app antigua no envía opción ni impuesto específico: el combustible queda «No lo indica», como antes.
+  const implicit = form.rawVatSource === undefined || form.rawVatSource === null || form.rawVatSource === '';
+  if (vat.source === 'FUEL' && implicit && (form.rawSpecificTax === undefined || form.rawSpecificTax === '')) vat.source = 'NOT_STATED';
+  const specificTaxAmount = parseSpecificTax(vat.source, form.rawSpecificTax);
+  receiptTax(form.totalAmount, vat.source, vat.vat, specificTaxAmount);
+  return { vatSource: vat.source, vatAmount: vat.vat, specificTaxAmount };
 }
 
 const formErrors: Record<string, string> = {
@@ -51,6 +55,7 @@ const formErrors: Record<string, string> = {
   SUPPLIER_NAME_REQUIRED: 'Escribe el nombre del comercio junto con su RUT.',
   VAT_INVALID: 'El IVA indicado no es posible para ese total. Cópialo de la boleta o elige otra opción de IVA.',
   TOTAL_INVALID: 'El total debe ser un monto entero mayor que cero.',
+  SPECIFIC_TAX_INVALID: 'Copia el impuesto específico que muestra la boleta de combustible (debe ser menor que el total).',
 };
 export function formErrorMessage(error: unknown) {
   return error instanceof Error ? formErrors[error.message] ?? null : null;

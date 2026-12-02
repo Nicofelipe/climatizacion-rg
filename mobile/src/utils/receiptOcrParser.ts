@@ -8,10 +8,12 @@ export type Confidence = 'exact' | 'read' | 'review' | 'missing';
 
 export interface ReceiptReading {
   receiptNumber: string; expenseDate: string; totalAmount: string; vatAmount: string;
+  /** Impuesto específico de combustible impreso en la boleta ('' si no aparece). */
+  specificTaxAmount: string;
   supplierName: string; supplierRut: string;
   documentType: 'BOLETA' | 'FACTURA';
   /** Cómo corresponde registrar el IVA. null: lo decide el tipo de gasto. */
-  vatSource: 'CALCULATED' | 'RECEIPT' | 'EXEMPT' | null;
+  vatSource: 'CALCULATED' | 'RECEIPT' | 'EXEMPT' | 'FUEL' | null;
   suggestedType: number | null;
   confidence: Record<ReadingField, Confidence>;
   fromTimbre: boolean;
@@ -49,10 +51,10 @@ function readDates(lines: string[]) {
   return labelled.size ? labelled : timed.size === 1 ? timed : all.size ? all : short;
 }
 
-interface Amounts { totals: Set<string>; vats: Set<string>; net: Set<string>; exempt: Set<string>; cash: Set<string>; change: Set<string>; card: Set<string> }
+interface Amounts { totals: Set<string>; vats: Set<string>; net: Set<string>; exempt: Set<string>; specific: Set<string>; cash: Set<string>; change: Set<string>; card: Set<string> }
 
 function readAmounts(lines: string[]): Amounts {
-  const result: Amounts = { totals: new Set(), vats: new Set(), net: new Set(), exempt: new Set(), cash: new Set(), change: new Set(), card: new Set() };
+  const result: Amounts = { totals: new Set(), vats: new Set(), net: new Set(), exempt: new Set(), specific: new Set(), cash: new Set(), change: new Set(), card: new Set() };
   lines.forEach((line, index) => {
     const next = lines[index + 1] ?? '';
     const amount = (label: RegExp) => {
@@ -76,6 +78,8 @@ function readAmounts(lines: string[]): Amounts {
     if (!/\bSIN\s+IVA\b|IVA\s+INCL(?:UIDO|\.)?\s*$|NETO/.test(line)) keep(result.vats, amount(/\b(?:I\.?\s*V\.?\s*A\.?)(?=\s|[:($=]|$)/));
     keep(result.net, amount(/^(?:(?:MONTO|VALOR|TOTAL|SUB\s*TOTAL)\s+)?(?:NETO|AFECTO)\b\s*[:=$]*\s*/));
     keep(result.exempt, amount(/^(?:(?:MONTO|VALOR|TOTAL)\s+)?EXENTO\b\s*[:=$]*\s*/));
+    // Combustible: "Imp. específico", "Impto. Esp.", "I.E.C." o "IEC" (Ley 18.502).
+    keep(result.specific, amount(/^(?:TOTAL\s+)?(?:IMP(?:UESTO|TO)?\.?\s*ESP(?:ECIFICO)?\.?(?:\s+(?:COMBUSTIBLES?|COMB\.?))?|I\.?\s*E\.?\s*C\.?)(?=\s|[:($=]|$)\s*[:=$]*\s*/));
     keep(result.cash, amount(/^(?:PAGO\s+)?EFECTIVO\b\s*[:=$]*\s*/));
     keep(result.change, amount(/^(?:SU\s+)?VUELTO\b\s*[:=$]*\s*/));
     keep(result.card, amount(/^(?:PAGO\s+)?(?:TARJETA\s+(?:DE\s+)?)?(?:DEBITO|CREDITO|REDCOMPRA|TRANSBANK)\b\s*[:=$]*\s*/));
@@ -183,11 +187,14 @@ export function parseReceiptText(text: string, timbreText?: string | null): Rece
   const exemptDocument = Boolean(timbre?.exempt) || /(?:BOLETA|FACTURA)[^\n]{0,20}EXENTA/.test(all);
   let vat: number | null = null;
   let vatSource: ReceiptReading['vatSource'] = null;
+  const specificValue = single(amounts.specific);
+  const specificTax = specificValue !== null && specificValue > 0 && (total === null || specificValue < total) ? specificValue : null;
   if (exemptDocument) {
     vat = 0;
     vatSource = 'EXEMPT';
     confidence.vatAmount = timbre ? 'exact' : 'read';
   } else {
+    // Con impuesto específico, el IVA posible se calcula sobre el resto del total.
     const limit = total === null ? null : includedVat(total) + 1;
     const candidates = [...amounts.vats].map(Number);
     const possible = limit === null ? candidates : candidates.filter(value => value <= limit);
@@ -198,7 +205,12 @@ export function parseReceiptText(text: string, timbreText?: string | null): Rece
     else if (candidates.length && !possible.length) warnings.push('El IVA leído supera el total o no es posible para ese monto. Revísalo.');
     else if (possible.length > 1) warnings.push('Hay varios valores posibles para el IVA. Confirma el correcto en la foto.');
     else warnings.push('No se identificó el IVA. Complétalo manualmente.');
-    if (vat === 0) vatSource = 'EXEMPT';
+    if (specificTax !== null && total !== null) {
+      vatSource = 'FUEL';
+      const expected = includedVat(total - specificTax);
+      if (vat !== null && Math.abs(vat - expected) > 1) warnings.push('El IVA impreso no coincide con el 19% del total sin impuesto específico. Revisa ambos montos en la foto.');
+      else if (vat === null) confidence.vatAmount = 'read';
+    } else if (vat === 0) vatSource = 'EXEMPT';
     else if (vat !== null && total !== null) {
       vatSource = vat === includedVat(total) ? 'CALCULATED' : 'RECEIPT';
       // Un IVA menor al 19% es normal en combustible o con exentos; en otro caso, algún monto pudo leerse mal.
@@ -219,6 +231,7 @@ export function parseReceiptText(text: string, timbreText?: string | null): Rece
   const suggestion = typeHints.find(([, hint]) => hint.test(`${all}\n${clean(timbre?.firstItem ?? '')}`));
   return {
     receiptNumber, expenseDate, totalAmount: total === null ? '' : String(total), vatAmount: vat === null ? '' : String(vat),
+    specificTaxAmount: specificTax === null ? '' : String(specificTax),
     supplierName: supplier.name, supplierRut,
     documentType: timbre?.documentType ?? (/\bFACTURA\b/.test(all) && !/\bBOLETA/.test(all) ? 'FACTURA' : 'BOLETA'),
     vatSource, suggestedType: suggestion?.[0] ?? null, confidence, fromTimbre: Boolean(timbre), warnings,

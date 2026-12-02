@@ -16,13 +16,14 @@ export interface ExpenseInput {
   totalAmount: number;
   vatSource?: VatSource;
   vatAmount?: number | null;
+  specificTaxAmount?: number | null;
   description?: string | null;
 }
 
 export interface CreatedExpenseRow {
   Id: number; CompanyId: number; UserId: number; ExpenseTypeId: number; SupplierId: number | null;
   ReceiptNumber: string; ExpenseDate: string; NetAmount: number; VatAmount: number; TotalAmount: number;
-  VatSource: VatSource; DocumentType: DocumentType; Description: string | null; Status: string; CreatedAt: string;
+  SpecificTaxAmount: number; VatSource: VatSource; DocumentType: DocumentType; Description: string | null; Status: string; CreatedAt: string;
 }
 
 export interface ExpenseListRow extends CreatedExpenseRow {
@@ -37,7 +38,7 @@ interface ExpenseDetailRow extends ExpenseListRow {
   FileOriginalName: string | null; FileMimeType: string | null; FileSize: number | null;
 }
 
-const taxOf = (input: ExpenseInput): ReceiptTax => receiptTax(input.totalAmount, input.vatSource ?? 'CALCULATED', input.vatAmount);
+const taxOf = (input: ExpenseInput): ReceiptTax => receiptTax(input.totalAmount, input.vatSource ?? 'CALCULATED', input.vatAmount, input.specificTaxAmount);
 
 /** Regla de IVA del tipo de gasto; rechaza tipos inexistentes o desactivados. */
 export async function expenseTypeVatDefault(expenseTypeId: number): Promise<VatSource> {
@@ -58,7 +59,7 @@ const duplicateCheck = `
           AND (d.SupplierId=@Supplier OR ((d.SupplierId IS NULL OR @Supplier IS NULL) AND (d.ExpenseDate=@Date OR d.TotalAmount=@Total))))
         THROW 50100,'RECEIPT_NUMBER_ALREADY_EXISTS',1;`;
 
-const snapshotColumns = 'ExpenseDate,TotalAmount,NetAmount,VatAmount,VatSource,Status,ExpenseTypeId,SupplierId,DocumentType,ReceiptNumber,Description';
+const snapshotColumns = 'ExpenseDate,TotalAmount,NetAmount,VatAmount,SpecificTaxAmount,VatSource,Status,ExpenseTypeId,SupplierId,DocumentType,ReceiptNumber,Description';
 
 export async function createExpense(input: ExpenseInput): Promise<CreatedExpenseRow> {
   await validateSupplier(input.companyId, input.supplierId);
@@ -71,17 +72,17 @@ export async function createExpense(input: ExpenseInput): Promise<CreatedExpense
       DECLARE @Created TABLE(Id int);
       ${duplicateCheck}
       INSERT INTO dbo.Expense(CompanyId,UserId,ExpenseTypeId,SupplierId,DocumentType,ReceiptNumber,ExpenseDate,Currency,
-        TaxRate,NetAmount,VatAmount,VatSource,TotalAmount,Description,Status,DriveSyncPending)
+        TaxRate,NetAmount,VatAmount,SpecificTaxAmount,VatSource,TotalAmount,Description,Status,DriveSyncPending)
       OUTPUT INSERTED.Id INTO @Created
-      VALUES(@Company,?,?,@Supplier,@Document,?,@Date,'CLP',?,?,?,?,@Total,?,N'PENDING',1);
+      VALUES(@Company,?,?,@Supplier,@Document,?,@Date,'CLP',?,?,?,?,?,@Total,?,N'PENDING',1);
       COMMIT TRANSACTION;
       SELECT e.Id,e.CompanyId,e.UserId,e.ExpenseTypeId,e.SupplierId,e.DocumentType,e.ReceiptNumber,e.ExpenseDate,
-        e.NetAmount,e.VatAmount,e.VatSource,e.TotalAmount,e.Description,e.Status,e.CreatedAt
+        e.NetAmount,e.VatAmount,e.SpecificTaxAmount,e.VatSource,e.TotalAmount,e.Description,e.Status,e.CreatedAt
       FROM dbo.Expense e JOIN @Created c ON c.Id=e.Id;
     END TRY BEGIN CATCH IF @@TRANCOUNT>0 ROLLBACK TRANSACTION; THROW; END CATCH;`,
     [input.companyId, receiptKey(input.receiptNumber), input.documentType ?? 'BOLETA', input.supplierId ?? null,
       input.expenseDate, input.totalAmount, input.userId, input.expenseTypeId, cleanReceiptNumber(input.receiptNumber),
-      tax.taxRate, tax.net, tax.vat, tax.source, input.description ?? null]);
+      tax.taxRate, tax.net, tax.vat, tax.specificTax, tax.source, input.description ?? null]);
   return rows[0];
 }
 
@@ -101,7 +102,7 @@ export async function finishExpenseSync(companyId: number, expenseId: number) {
 
 const listColumns = `e.Id,e.UserId,owner.FirstName+N' '+owner.LastName AS UserName,e.DocumentType,e.ReceiptNumber,e.ExpenseDate,
         e.ExpenseTypeId,et.Name AS ExpenseTypeName,e.SupplierId,s.Name AS SupplierName,s.Rut AS SupplierRut,
-        e.NetAmount,e.VatAmount,e.VatSource,e.TotalAmount,e.Description,e.Status,e.CreatedAt,e.RejectionReason`;
+        e.NetAmount,e.VatAmount,e.SpecificTaxAmount,e.VatSource,e.TotalAmount,e.Description,e.Status,e.CreatedAt,e.RejectionReason`;
 const listJoins = `FROM dbo.Expense AS e
       INNER JOIN dbo.AppUser owner ON owner.Id=e.UserId AND owner.CompanyId=e.CompanyId
       INNER JOIN dbo.ExpenseType AS et ON et.Id=e.ExpenseTypeId
@@ -212,7 +213,7 @@ export async function updateExpense(input: UpdateExpenseInput) {
       ${duplicateCheck}
       SELECT @Before=(SELECT ${snapshotColumns} FROM dbo.Expense WITH(UPDLOCK,HOLDLOCK) WHERE Id=@Self AND CompanyId=@Company FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
       UPDATE dbo.Expense SET ExpenseTypeId=?,SupplierId=@Supplier,DocumentType=@Document,ReceiptNumber=?,ExpenseDate=@Date,
-        TaxRate=?,NetAmount=?,VatAmount=?,VatSource=?,TotalAmount=@Total,Description=?,DriveSyncPending=1,UpdatedAt=SYSDATETIME()
+        TaxRate=?,NetAmount=?,VatAmount=?,SpecificTaxAmount=?,VatSource=?,TotalAmount=@Total,Description=?,DriveSyncPending=1,UpdatedAt=SYSDATETIME()
       WHERE Id=@Self AND CompanyId=@Company AND IsDeleted=0 AND Status=N'PENDING' AND DriveSyncPending=0 AND UserId=?;
       IF @@ROWCOUNT>0
       BEGIN
@@ -226,7 +227,7 @@ export async function updateExpense(input: UpdateExpenseInput) {
     END TRY BEGIN CATCH IF @@TRANCOUNT>0 ROLLBACK TRANSACTION; THROW; END CATCH;`,
     [input.companyId, input.expenseId, receiptKey(input.receiptNumber), input.documentType ?? 'BOLETA', input.supplierId ?? null,
       input.expenseDate, input.totalAmount, input.expenseTypeId, cleanReceiptNumber(input.receiptNumber),
-      tax.taxRate, tax.net, tax.vat, tax.source, input.description ?? null, input.userId, input.userId]);
+      tax.taxRate, tax.net, tax.vat, tax.specificTax, tax.source, input.description ?? null, input.userId, input.userId]);
   return rows[0] ?? null;
 }
 
@@ -250,7 +251,7 @@ export async function rollbackCreatedExpense(companyId: number, expenseId: numbe
 /** Valores anteriores a una edición que no se pudo completar; se restauran tal cual, sin recalcular. */
 export interface ExpenseRestore {
   companyId: number; expenseId: number; expenseTypeId: number; supplierId?: number | null; documentType: DocumentType;
-  receiptNumber: string; expenseDate: string; netAmount: number; vatAmount: number; vatSource: VatSource;
+  receiptNumber: string; expenseDate: string; netAmount: number; vatAmount: number; specificTaxAmount: number; vatSource: VatSource;
   totalAmount: number; description?: string | null;
 }
 
@@ -263,7 +264,7 @@ export async function rollbackUpdatedExpense(input: ExpenseRestore) {
       DECLARE @Before nvarchar(max),@After nvarchar(max);
       SELECT @Before=(SELECT ${snapshotColumns} FROM dbo.Expense WITH(UPDLOCK,HOLDLOCK) WHERE Id=@Id AND CompanyId=@Company FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
       UPDATE dbo.Expense SET ExpenseTypeId=?,SupplierId=?,DocumentType=?,ReceiptNumber=?,ExpenseDate=?,TaxRate=?,NetAmount=?,VatAmount=?,
-        VatSource=?,TotalAmount=?,Description=?,DriveSyncPending=0,UpdatedAt=SYSDATETIME()
+        SpecificTaxAmount=?,VatSource=?,TotalAmount=?,Description=?,DriveSyncPending=0,UpdatedAt=SYSDATETIME()
       WHERE Id=@Id AND CompanyId=@Company AND IsDeleted=0 AND Status=N'PENDING' AND DriveSyncPending=1;
       IF @@ROWCOUNT=0 THROW 50083,'EXPENSE_ROLLBACK_CONFLICT',1;
       SELECT @After=(SELECT ${snapshotColumns} FROM dbo.Expense WHERE Id=@Id AND CompanyId=@Company FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
@@ -273,6 +274,6 @@ export async function rollbackUpdatedExpense(input: ExpenseRestore) {
       COMMIT TRANSACTION;
     END TRY BEGIN CATCH IF @@TRANCOUNT>0 ROLLBACK TRANSACTION; THROW; END CATCH;`,
     [input.expenseId, input.companyId, input.expenseTypeId, input.supplierId ?? null, input.documentType, input.receiptNumber, input.expenseDate,
-      input.vatSource === 'CALCULATED' || input.vatSource === 'RECEIPT' ? 19 : 0, input.netAmount, input.vatAmount, input.vatSource,
+      ['CALCULATED', 'RECEIPT', 'FUEL'].includes(input.vatSource) ? 19 : 0, input.netAmount, input.vatAmount, input.specificTaxAmount ?? 0, input.vatSource,
       input.totalAmount, input.description ?? null]);
 }

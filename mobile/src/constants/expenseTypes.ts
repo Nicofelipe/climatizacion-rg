@@ -6,7 +6,7 @@ export interface ExpenseTypeOption { id: number; name: string; icon: IconName; v
 // Los identificadores corresponden al catálogo de la base (database/seeds y migración 020).
 export const expenseTypes: ExpenseTypeOption[] = [
   { id: 1, name: 'Colación', icon: 'restaurant-outline', vatDefault: 'CALCULATED' },
-  { id: 2, name: 'Combustible', icon: 'car-outline', vatDefault: 'NOT_STATED' },
+  { id: 2, name: 'Combustible', icon: 'car-outline', vatDefault: 'FUEL' },
   { id: 3, name: 'Materiales', icon: 'construct-outline', vatDefault: 'CALCULATED' },
   { id: 4, name: 'Insumos', icon: 'cube-outline', vatDefault: 'CALCULATED' },
   { id: 6, name: 'Estacionamiento', icon: 'location-outline', vatDefault: 'CALCULATED' },

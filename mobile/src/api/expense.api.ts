@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { uploadImageBlob } from '@/utils/uploadImage';
 import { API_URL, authorized, jsonBody, requestJson } from './http';
 
-export type VatSource = 'CALCULATED' | 'RECEIPT' | 'EXEMPT' | 'NOT_STATED';
+export type VatSource = 'CALCULATED' | 'RECEIPT' | 'EXEMPT' | 'NOT_STATED' | 'FUEL';
 export type DocumentType = 'BOLETA' | 'FACTURA';
 export type ExpenseStatusValue = 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -11,7 +11,7 @@ export interface Expense {
   DocumentType: DocumentType; ReceiptNumber: string; ExpenseDate: string;
   ExpenseTypeId: number; ExpenseTypeName: string;
   SupplierId: number | null; SupplierName: string | null; SupplierRut: string | null;
-  NetAmount: number; VatAmount: number; VatSource: VatSource; TotalAmount: number;
+  NetAmount: number; VatAmount: number; VatSource: VatSource; TotalAmount: number; SpecificTaxAmount?: number;
   Description: string | null; Status: ExpenseStatusValue; CreatedAt: string; RejectionReason: string | null;
 }
 
@@ -59,7 +59,7 @@ export async function searchSuppliersApi(token: string, text: string, signal?: A
 
 export interface CreateExpenseRequest {
   expenseTypeId: number; documentType: DocumentType; receiptNumber: string; expenseDate: string; totalAmount: number;
-  vatSource: VatSource; vatAmount?: number | null;
+  vatSource: VatSource; vatAmount?: number | null; specificTaxAmount?: number | null;
   supplierId?: number | null; supplierName?: string | null; supplierRut?: string | null;
   description?: string | null; imageUri?: string | null; imageMimeType?: string | null;
 }
@@ -86,6 +86,7 @@ export async function saveExpenseApi(token: string, data: CreateExpenseRequest, 
   const fields = {
     expenseTypeId: data.expenseTypeId, documentType: data.documentType, receiptNumber: data.receiptNumber, expenseDate: data.expenseDate,
     totalAmount: data.totalAmount, vatSource: data.vatSource, vatAmount: data.vatSource === 'RECEIPT' ? data.vatAmount : null,
+    specificTaxAmount: data.vatSource === 'FUEL' ? data.specificTaxAmount : null,
     supplierId: data.supplierName ? null : data.supplierId, supplierName: data.supplierName, supplierRut: data.supplierRut, description: data.description,
   };
   for (const [key, value] of Object.entries(fields)) if (value !== null && value !== undefined && value !== '') form.append(key, String(value));

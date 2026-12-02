@@ -23,7 +23,8 @@ import { formatRut, validRut } from '@/utils/receiptText';
 
 const vatOptions: { value: VatSource; title: string; help: string }[] = [
   { value: 'CALCULATED', title: '19% incluido', help: 'La boleta es afecta. El IVA se calcula desde el total.' },
-  { value: 'RECEIPT', title: 'El que muestra la boleta', help: 'Combustible, montos exentos u otros impuestos: copia el IVA impreso.' },
+  { value: 'FUEL', title: 'Combustible', help: 'El impuesto específico no lleva IVA: el 19% se calcula sobre el total menos ese impuesto.' },
+  { value: 'RECEIPT', title: 'El que muestra la boleta', help: 'Montos exentos u otros impuestos: copia el IVA impreso.' },
   { value: 'EXEMPT', title: 'Exenta', help: 'El documento no lleva IVA.' },
   { value: 'NOT_STATED', title: 'No lo indica', help: 'No se puede saber. Queda en $0 y se avisa en el reporte.' },
 ];
@@ -157,8 +158,10 @@ export default function ReceiptFormScreen() {
                 </Pressable>;
               })}</View>
               {fields.vatSource === 'RECEIPT' ? <Input label="IVA impreso en la boleta" prefix="$" value={groupDigits(fields.vatAmount)} onChangeText={text => form.update({ vatAmount: amountDigits(text) })} keyboardType="number-pad" placeholder="0" error={errors.vatAmount} badge={badge('vatAmount')} /> : null}
+              {fields.vatSource === 'FUEL' ? <Input label="Impuesto específico de la boleta" prefix="$" value={groupDigits(fields.specificTaxAmount)} onChangeText={text => form.update({ specificTaxAmount: amountDigits(text) })} keyboardType="number-pad" placeholder="0" error={errors.specificTaxAmount} hint="Aparece como «Imp. específico» o «IEC». Si la boleta no lo muestra, elige «No lo indica»." /> : null}
               {form.tax && form.tax.net >= 0 ? <View style={local.breakdown}>
                 <View style={local.amount}><Text style={kit.caption}>Total sin IVA</Text><Text style={{ fontWeight: '700' }}>{formatCurrency(form.tax.net)}</Text></View>
+                {form.tax.specific ? <View style={local.amount}><Text style={kit.caption}>Imp. específico</Text><Text style={{ fontWeight: '700' }}>{formatCurrency(form.tax.specific)}</Text></View> : null}
                 <View style={local.amount}><Text style={kit.caption}>IVA</Text><Text style={{ fontWeight: '700' }}>{formatCurrency(form.tax.vat)}</Text></View>
                 <View style={local.amount}><Text style={kit.caption}>Total</Text><Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryText }}>{formatCurrency(form.tax.total)}</Text></View>
               </View> : null}
