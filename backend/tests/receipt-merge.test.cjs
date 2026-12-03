@@ -46,3 +46,8 @@ test('combustible: la avanzada aporta el impuesto específico y la opción de IV
   const same=mergeReadings(local,ai());
   assert.equal(same.confidence.supplierRut,'read');assert.equal(same.confidence.receiptNumber,'read');
 });
+
+test('sin neto impreso no se puede comprobar la suma: no se marca para revisar',()=>{
+  const r=mergeReadings(null,ai({netAmount:'',consistent:false,totalAmount:'21300',vatAmount:'3401'}));
+  assert.equal(r.confidence.totalAmount,'read');assert.equal(r.confidence.vatAmount,'read');
+});

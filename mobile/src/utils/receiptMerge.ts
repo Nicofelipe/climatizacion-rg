@@ -32,7 +32,7 @@ const same = (field: ReadingField, a: string, b: string) => {
  * Une la lectura del equipo con la del servidor.
  * - Lo que viene del timbre del SII (exacto) nunca se reemplaza.
  * - Si la lectura avanzada trae un dato, manda; si el equipo leyó otra cosa, queda «Revisar».
- * - Montos que no cuadran entre sí, o una foto poco legible, también quedan para revisar.
+ * - Montos que no cuadran entre sí (si la boleta trae neto e IVA), o una foto poco legible, también quedan para revisar.
  */
 export function mergeReadings(local: ReceiptReading | null, ai: AiReading): ReceiptReading {
   const confidence = {} as Record<ReadingField, Confidence>;
@@ -46,7 +46,7 @@ export function mergeReadings(local: ReceiptReading | null, ai: AiReading): Rece
       value[field] = theirs;
       const conflict = Boolean(mine) && !same(field, mine, theirs);
       if (conflict) disagreements.push(labels[field]);
-      confidence[field] = conflict || ai.legibility === 'MALA' || (money.includes(field) && !ai.consistent && Boolean(ai.vatAmount)) ? 'review' : 'read';
+      confidence[field] = conflict || ai.legibility === 'MALA' || (money.includes(field) && !ai.consistent && Boolean(ai.netAmount && ai.vatAmount)) ? 'review' : 'read';
     } else {
       value[field] = mine;
       confidence[field] = mine ? known ?? 'review' : 'missing';
