@@ -58,9 +58,12 @@ test('receipt image validation and temporary file cleanup', async t => {
       await assert.rejects(fs.access(temporaryPath),{code:'ENOENT'});
     }finally{createFailure=null;await fs.rm(folder,{recursive:true,force:true});}
   });
-  await t.test('revoked Drive authorization returns actionable error and rolls back receipt', async () => {
+  await t.test('revoked Drive authorization keeps the receipt with its photo on the server', async () => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rg-receipt-'));
+    const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rg-storage-'));
     const temporaryPath = path.join(folder, 'receipt.jpg');
+    const previousDir = process.env.RECEIPT_STORAGE_DIR;
+    process.env.RECEIPT_STORAGE_DIR = storageDir;
     try {
       await fs.writeFile(temporaryPath, 'fixture');
       uploadFailure = Object.assign(new Error('invalid_grant'), {
@@ -70,13 +73,14 @@ test('receipt image validation and temporary file cleanup', async t => {
       const res = response();
       await createExpenseController({ user, body, file: { path: temporaryPath,
         filename: 'receipt.jpg', mimetype: 'image/jpeg' } }, res);
-      assert.equal(res.statusCode, 409);
-      assert.equal(res.payload.code, 'DRIVE_RECONNECT_REQUIRED');
-      assert.match(res.payload.message, /Contacta al encargado/);
-      assert.equal(res.payload.message.includes('Perfil'), false);
-      assert.equal(rolledBack, true);
+      assert.equal(res.statusCode, 201, JSON.stringify(res.payload));
+      assert.equal(rolledBack, false);
+      const saved = await fs.readdir(storageDir, { recursive: true });
+      assert.ok(saved.some(name => String(name).endsWith('.jpg')), 'la foto quedó en el servidor');
       await assert.rejects(fs.access(temporaryPath), { code: 'ENOENT' });
     } finally {
+      if (previousDir === undefined) delete process.env.RECEIPT_STORAGE_DIR; else process.env.RECEIPT_STORAGE_DIR = previousDir;
+      await fs.rm(storageDir, { recursive: true, force: true });
       uploadFailure = null;
       await fs.rm(folder, { recursive: true, force: true });
     }

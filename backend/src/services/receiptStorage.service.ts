@@ -5,6 +5,7 @@ import type { FileProvider } from './file.service';
 import { deleteGoogleDriveFile, getGoogleDriveClient, moveExpenseFileInGoogleDrive, uploadExpenseFileToGoogleDrive } from './googleDrive.service';
 import { getCompanyStorage } from './storage.service';
 import { getStorageRefreshToken } from './storageCredential.service';
+import { isDriveAuthorizationError } from '../utils/storageError';
 
 /**
  * Respaldo de las fotos. Google Drive es el destino normal; LOCAL guarda en una carpeta privada del servidor
@@ -44,8 +45,14 @@ export async function storeReceipt(input: {
   localFilePath: string; fileName: string; mimeType: string;
 }): Promise<{ provider: FileProvider; id: string }> {
   if (await receiptDestination(input.companyId) === 'GOOGLE_DRIVE') {
-    const file = await uploadExpenseFileToGoogleDrive(input);
-    return { provider: 'GOOGLE_DRIVE', id: file.id };
+    try {
+      const file = await uploadExpenseFileToGoogleDrive(input);
+      return { provider: 'GOOGLE_DRIVE', id: file.id };
+    } catch (error) {
+      // Un permiso vencido no debe hacer perder la boleta: la foto queda en el servidor y el respaldo diario la incluye.
+      if (!isDriveAuthorizationError(error)) throw error;
+      console.error('Drive sin permiso; la foto se guarda en el servidor.');
+    }
   }
   const id = `${input.expenseId}-${randomUUID()}${path.extname(input.fileName).toLowerCase() || '.jpg'}`;
   const target = localPath(input.companyId, id);

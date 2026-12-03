@@ -85,9 +85,13 @@ export async function updateExpenseController(req: AuthenticatedRequest, res: Re
       await relocateStoredReceipt({ companyId, expenseId, provider: currentFile.Provider, fileId: currentFile.ProviderFileId, expenseDate: form.expenseDate });
     }
     await finishExpenseSync(companyId, expenseId);
+    // La foto anterior ya no respalda nada: se retira para que el mes no muestre dos fotos de la misma boleta.
+    const replaced = fileChange === 'updated' && previousFile && previousFile.ProviderFileId !== storedFile?.id ? previousFile : null;
     updated = null;
     fileChange = null;
     storedFile = null;
+    if (replaced) await deleteStoredReceipt(companyId, replaced.Provider, replaced.ProviderFileId)
+      .catch(failure => console.error('Replaced receipt cleanup error:', safeErrorMessage(failure)));
     res.status(200).json({ message: 'Cambios guardados.', expense });
   } catch (error) {
     if (req.user) {

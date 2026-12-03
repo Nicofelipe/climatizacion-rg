@@ -56,7 +56,7 @@ export default function ReportsOverview() {
   return <View style={kit.page}>
     <RefreshableScrollView contentContainerStyle={kit.content} refreshing={loading} onRefresh={reload}>
       <ScreenHeader title="Reportes" subtitle="Según la fecha de la boleta. Incluye pendientes y aprobadas; las rechazadas no cuentan."
-        right={admin && wide ? <Button icon="download-outline" title={exporting ? 'Preparando…' : 'Descargar Excel'} loading={exporting} onPress={() => { void downloadExcel(); }} /> : undefined} />
+        right={admin && wide ? <Button icon="download-outline" title={exporting ? 'Preparando…' : `Descargar Excel ${mode === 'year' ? 'anual' : 'del mes'}`} loading={exporting} onPress={() => { void downloadExcel(); }} /> : undefined} />
       <View style={[kit.wrap, { alignItems: 'center' }]}>
         {admin ? <ExpenseScopeSelector value={scope} onChange={setScope} /> : null}
         <Segmented label="Período" value={mode} onChange={setMode} options={[{ value: 'month', label: 'Mes' }, { value: 'year', label: 'Año' }]} />
