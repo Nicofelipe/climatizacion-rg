@@ -48,24 +48,37 @@ export class AiReaderError extends Error {
   constructor(public code: 'AI_DISABLED' | 'AI_BUSY' | 'AI_FAILED') { super(code); }
 }
 
+/** Modelos en orden de preferencia. Google retira modelos con frecuencia: si uno no existe o está saturado, se prueba el siguiente. */
+export const DEFAULT_MODELS = 'gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-flash-latest';
+export function geminiModels(value = process.env.GEMINI_MODEL) {
+  const list = (value || DEFAULT_MODELS).split(',').map(item => item.trim()).filter(item => /^[\w.-]{3,60}$/.test(item));
+  return list.length ? list.slice(0, 4) : DEFAULT_MODELS.split(',');
+}
+
+type GeminiBody = { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] } | null;
+
 export async function readReceiptWithAi(image: Buffer, mimeType: string, fetchImpl: typeof fetch = fetch) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new AiReaderError('AI_DISABLED');
-  const response = await fetchImpl(endpoint(process.env.GEMINI_MODEL || 'gemini-2.5-flash'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    signal: AbortSignal.timeout(30_000),
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mimeType, data: image.toString('base64') } }, { text: prompt }] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema },
-    }),
-  }).catch(() => { throw new AiReaderError('AI_FAILED'); });
-  if (response.status === 429) throw new AiReaderError('AI_BUSY');
-  if (!response.ok) { console.error('Gemini respondió', response.status); throw new AiReaderError('AI_FAILED'); }
-  const body = await response.json().catch(() => null) as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
-  const output = body?.candidates?.[0]?.content?.parts?.map(part => part.text ?? '').join('') ?? '';
-  let raw: RawAiReading;
-  try { raw = JSON.parse(output); } catch { throw new AiReaderError('AI_FAILED'); }
-  if (!raw || typeof raw !== 'object') throw new AiReaderError('AI_FAILED');
-  return normalizeAiReading(raw);
+  const body = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mimeType, data: image.toString('base64') } }, { text: prompt }] }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema },
+  });
+  let busy = false;
+  for (const model of geminiModels()) {
+    const response = await fetchImpl(endpoint(model), {
+      method: 'POST', body, signal: AbortSignal.timeout(20_000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    }).catch(() => null);
+    // Sin respuesta, modelo retirado (404), cuota (429) o saturado (5xx): se intenta con el siguiente.
+    if (!response) { console.error(`Gemini ${model}: sin respuesta`); continue; }
+    if (!response.ok) { busy ||= response.status === 429; console.error(`Gemini ${model} respondió`, response.status); continue; }
+    const result = await response.json().catch(() => null) as GeminiBody;
+    // Los modelos que "piensan" pueden devolver partes de razonamiento: solo vale la respuesta final.
+    const output = result?.candidates?.[0]?.content?.parts?.filter(part => !part.thought).map(part => part.text ?? '').join('') ?? '';
+    let raw: RawAiReading;
+    try { raw = JSON.parse(output); } catch { console.error(`Gemini ${model}: respuesta sin JSON`); continue; }
+    if (raw && typeof raw === 'object') return normalizeAiReading(raw);
+  }
+  throw new AiReaderError(busy ? 'AI_BUSY' : 'AI_FAILED');
 }

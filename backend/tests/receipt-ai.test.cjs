@@ -1,7 +1,7 @@
 require('tsx/cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {normalizeAiReading,aiAmount,aiDate,aiFolio}=require('../src/utils/receiptAiReading.ts');
-const {readReceiptWithAi,AiReaderError}=require('../src/services/receiptAi.service.ts');
+const {readReceiptWithAi,AiReaderError,geminiModels}=require('../src/services/receiptAi.service.ts');
 const now=new Date('2026-12-03T15:00:00Z');
 
 test('boleta afecta: neto + IVA cuadran y se propone 19% incluido',()=>{
@@ -49,11 +49,16 @@ test('el servicio llama a Gemini con la clave en cabecera y valida la respuesta'
     const fake=async(url,init)=>{seen={url,init};return new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({isReceipt:true,documentType:'BOLETA',folio:'123',date:'2026-12-01',total:1190,vat:190,net:1000,category:'COLACION',legibility:'BUENA',doubts:[]})}]}}]}),{status:200});};
     const r=await readReceiptWithAi(Buffer.from('img'),'image/jpeg',fake);
     assert.equal(r.totalAmount,'1190');assert.equal(r.suggestedType,1);
-    assert.match(seen.url,/gemini-2\.5-flash:generateContent$/);
+    assert.match(seen.url,/gemini-3\.5-flash-lite:generateContent$/);
     assert.equal(seen.init.headers['x-goog-api-key'],'test-only-key');
     assert.equal(seen.url.includes('test-only-key'),false,'la clave no va en la URL');
     const body=JSON.parse(seen.init.body);assert.equal(body.contents[0].parts[0].inline_data.mime_type,'image/jpeg');
     await assert.rejects(readReceiptWithAi(Buffer.from('x'),'image/jpeg',async()=>new Response('{}',{status:429})),e=>e instanceof AiReaderError&&e.code==='AI_BUSY');
+    // Si el primer modelo fue retirado o está saturado, se usa el siguiente.
+    const tried=[];const ok=JSON.stringify({candidates:[{content:{parts:[{text:'pensando…',thought:true},{text:JSON.stringify({isReceipt:true,documentType:'BOLETA',total:5000,category:'OTROS',legibility:'BUENA',doubts:[]})}]}}]});
+    const fallback=await readReceiptWithAi(Buffer.from('x'),'image/jpeg',async url=>{tried.push(url.split('/models/')[1]);return tried.length===1?new Response('{}',{status:404}):tried.length===2?new Response('{}',{status:503}):new Response(ok,{status:200});});
+    assert.equal(fallback.totalAmount,'5000');assert.equal(tried.length,3,'probó tres modelos');
+    assert.deepEqual(geminiModels('modelo-a, modelo-b'),['modelo-a','modelo-b']);assert.deepEqual(geminiModels('mal modelo!'),geminiModels(''));
     await assert.rejects(readReceiptWithAi(Buffer.from('x'),'image/jpeg',async()=>new Response('{"candidates":[{"content":{"parts":[{"text":"no es json"}]}}]}',{status:200})),e=>e.code==='AI_FAILED');
     await assert.rejects(readReceiptWithAi(Buffer.from('x'),'image/jpeg',async()=>{throw new Error('red caída');}),e=>e.code==='AI_FAILED');
     delete process.env.GEMINI_API_KEY;
