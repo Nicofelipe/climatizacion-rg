@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Redirect } from 'expo-router';
-import { Linking, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import Text from '@/components/ui/Text';
 import AppContainer from '@/components/layout/AppContainer';
 import Button from '@/components/ui/Button';
@@ -43,8 +43,10 @@ export default function StorageScreen() {
       if (action === 'connect') {
         const result = await requestJson(`${API_URL}/storage/google-drive/connect`, { headers });
         setAuthorizationUrl(result.authorizationUrl);
+        // En la web, una ventana abierta después de esperar al servidor la bloquea el navegador: se usa la misma pestaña.
+        if (Platform.OS === 'web') { window.location.assign(result.authorizationUrl); return; }
         await Linking.openURL(result.authorizationUrl).catch(() => undefined);
-        setStatus({ tone: 'info', text: 'Se abrió Google en otra pestaña. Elige la cuenta donde quieres guardar las boletas y acepta. Luego vuelve aquí y pulsa «Comprobar conexión».' });
+        setStatus({ tone: 'info', text: 'Se abrió Google. Elige la cuenta donde quieres guardar las boletas y acepta. Luego vuelve aquí y pulsa «Comprobar conexión».' });
       } else {
         await requestJson(`${API_URL}/storage/google-drive/test`, { headers });
         setStatus({ tone: 'success', text: 'Conexión correcta: las fotos de las boletas se guardan en Drive.' });

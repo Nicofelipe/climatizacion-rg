@@ -215,7 +215,7 @@ export async function googleDriveCallbackController(
       {companyId:decoded.companyId,userId:decoded.userId,passwordVersion:decoded.passwordVersion}
     );
 
-    res.status(200).type('html').send('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drive conectado</title><body style="font-family:system-ui;padding:40px;max-width:560px;margin:auto"><h1>Google Drive conectado</h1><p>Listo: las fotos de las boletas se guardarán en la carpeta «Clepit Gestión de Boletas» de tu Drive, ordenadas por año y mes. Cierra esta pestaña y vuelve a la app.</p></body></html>');
+    res.status(200).type('html').send('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drive conectado</title><body style="font-family:system-ui;padding:40px;max-width:560px;margin:auto"><h1>Google Drive conectado</h1><p>Listo: las fotos de las boletas se guardarán en la carpeta «Clepit Gestión de Boletas» de tu Drive, ordenadas por año y mes. </p><p><a href="/storage" style="display:inline-block;padding:12px 18px;border-radius:12px;background:#0b7f7c;color:#fff;text-decoration:none;font-weight:600">Volver a la app</a></p></body></html>');
   } catch (error) {
     console.error(
       'Google Drive OAuth callback error:',
