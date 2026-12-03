@@ -66,7 +66,7 @@ export interface CreateExpenseRequest {
 
 const mimeByExtension: Record<string, string> = { png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', gif: 'image/gif' };
 
-async function appendImage(form: FormData, uri: string, mimeType?: string | null) {
+export async function appendImage(form: FormData, uri: string, mimeType?: string | null) {
   if (Platform.OS === 'web') {
     const response = await fetch(uri);
     if (!response.ok) throw new Error('No fue posible leer la imagen. Selecciónala de nuevo.');
@@ -92,4 +92,14 @@ export async function saveExpenseApi(token: string, data: CreateExpenseRequest, 
   for (const [key, value] of Object.entries(fields)) if (value !== null && value !== undefined && value !== '') form.append(key, String(value));
   if (data.imageUri) await appendImage(form, data.imageUri, data.imageMimeType);
   return requestJson(`${API_URL}/expenses${expenseId ? `/${expenseId}` : ''}`, { method: expenseId ? 'PUT' : 'POST', headers: authorized(token), body: form }, 90000);
+}
+
+/** Lectura avanzada en el servidor. null si no está activada o no respondió: la app sigue con la del equipo. */
+export async function readReceiptApi(token: string, uri: string, mimeType?: string | null): Promise<import('@/utils/receiptMerge').AiReading | null> {
+  const form = new FormData();
+  await appendImage(form, uri, mimeType);
+  try {
+    const result = await requestJson(`${API_URL}/receipts/read`, { method: 'POST', headers: authorized(token), body: form }, 45000);
+    return result.available ? result.reading : null;
+  } catch { return null; }
 }

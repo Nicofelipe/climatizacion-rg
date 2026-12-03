@@ -19,7 +19,7 @@ const sections: [string, string[]][] = [
   ]],
   ['Para qué los usamos', [
     'Solo para registrar, revisar y reportar los gastos de tu empresa. No vendemos datos, no mostramos publicidad y no los usamos para otros fines.',
-    'La lectura de la foto (OCR) ocurre en tu teléfono o navegador. La foto se envía al servidor solo cuando guardas la boleta.',
+    'La foto se lee primero en tu teléfono o navegador. Si la lectura avanzada está activada, también se envía a Google Gemini solo para extraer sus datos (folio, fecha, comercio y montos). En el plan gratuito de Google, esas fotos pueden ser revisadas por Google para mejorar sus servicios, por eso conviene fotografiar solo la boleta.',
   ]],
   ['Google Drive', [
     'Si la administración conecta Google Drive, la app guarda las fotos de las boletas en una carpeta de esa cuenta, ordenadas por año y mes.',

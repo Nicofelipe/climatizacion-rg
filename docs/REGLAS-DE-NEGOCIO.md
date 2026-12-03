@@ -47,7 +47,16 @@ Se identifican por RUT (con dígito verificador) y, si no hay, por nombre. Se cr
 4. Nunca se toman subtotales, propinas, efectivo entregado, vuelto ni pagos con tarjeta como total.
 5. La persona siempre confirma. Desde $1.000.000 se pide una confirmación adicional.
 
-La lectura ocurre en el equipo: en Android con ML Kit y en la web con librerías servidas por el mismo sitio. La foto solo se envía al guardar.
+Hay dos lecturas en paralelo:
+
+- **En el equipo:** en Android con ML Kit y en la web con librerías del mismo sitio. Es rápida y lee el timbre del SII.
+- **Avanzada (opcional):** si el servidor tiene `GEMINI_API_KEY`, la foto se envía a Google Gemini, que devuelve folio, fecha,
+  comercio, RUT, total, neto, IVA, exento, impuesto específico, tipo de gasto y una descripción breve.
+
+El servidor valida todo antes de mostrarlo: RUT con dígito verificador, fecha real y no futura, montos enteros, IVA posible y que
+neto + IVA + exento + impuesto específico cuadren con el total. Al combinar, el timbre del SII manda siempre; si ambas lecturas
+difieren en un dato queda «Revisar»; lo que la persona ya escribió nunca se reemplaza. Sin la lectura avanzada la app funciona igual.
+Cada persona puede pedir hasta 60 lecturas avanzadas por hora.
 
 ## Plazos
 

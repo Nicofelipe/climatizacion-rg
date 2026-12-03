@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CreateExpenseRequest, DocumentType, getExpenseApi, getExpenseImageApi, saveExpenseApi, VatSource } from '@/api/expense.api';
+import { CreateExpenseRequest, DocumentType, getExpenseApi, getExpenseImageApi, readReceiptApi, saveExpenseApi, VatSource } from '@/api/expense.api';
+import { mergeReadings } from '@/utils/receiptMerge';
 import { expenseTypes } from '@/constants/expenseTypes';
 import { useAuth } from '@/hooks/useAuth';
 import { parseReceiptText, recognizeReceipt } from '@/utils/receiptOcr';
@@ -66,6 +67,7 @@ export function useReceiptForm(editId?: number) {
   const [savedImage, setSavedImage] = useState<{ uri: string | null; loading: boolean; error: string } | null>(null);
   const [reading, setReading] = useState<'idle' | 'working' | 'done' | 'failed'>('idle');
   const [result, setResult] = useState<ReceiptReading | null>(null);
+  const [enhancing, setEnhancing] = useState<'idle' | 'working' | 'done' | 'off'>('idle');
   const [readError, setReadError] = useState('');
   const [loading, setLoading] = useState(Boolean(editId));
   const [blocked, setBlocked] = useState('');
@@ -137,6 +139,7 @@ export function useReceiptForm(editId?: number) {
       put('supplierRut', value.supplierRut);
       put('documentType', value.documentType);
       put('typeId', value.suggestedType);
+      put('description', value.description ?? '');
       if (!touched.current.has('vatSource')) {
         const suggested = expenseTypes.find(item => item.id === next.typeId)?.vatDefault ?? 'CALCULATED';
         next.vatSource = value.vatSource ?? suggested;
@@ -162,19 +165,36 @@ export function useReceiptForm(editId?: number) {
       for (const key of Object.keys(empty) as (keyof ReceiptFields)[]) if (!touched.current.has(key)) next[key] = empty[key];
       return next as unknown as ReceiptFields;
     });
+    // Dos lecturas en paralelo: la del equipo (rápida, con el timbre del SII) y la avanzada del servidor.
+    setEnhancing(token ? 'working' : 'off');
+    const advanced = token ? readReceiptApi(token, asset.uri, asset.mimeType) : Promise.resolve(null);
+    let local: ReceiptReading | null = null;
     try {
       const read = await recognizeReceipt(asset.uri);
       if (id !== attempt.current) return;
-      const value = parseReceiptText(read.text, read.timbre);
-      setResult(value);
-      applyReading(value);
+      local = parseReceiptText(read.text, read.timbre);
+      setResult(local);
+      applyReading(local);
       setReading('done');
     } catch (error) {
       if (id !== attempt.current) return;
       setReadError(error instanceof Error ? error.message : 'No se pudo leer la foto.');
-      setReading('failed');
     }
-  }, [applyReading]);
+    const ai = await advanced;
+    // Si la persona ya guardó o cambió de foto, la lectura tardía no toca nada.
+    if (id !== attempt.current || saveLock.current) { setEnhancing('off'); return; }
+    if (ai) {
+      const merged = mergeReadings(local, ai);
+      setResult(merged);
+      applyReading(merged);
+      setReadError('');
+      setReading('done');
+      setEnhancing('done');
+    } else {
+      setEnhancing('off');
+      if (!local) setReading('failed');
+    }
+  }, [applyReading, token]);
 
   // Foto que quedó pendiente porque Android cerró la app con la cámara abierta.
   useEffect(() => {
@@ -245,5 +265,5 @@ export function useReceiptForm(editId?: number) {
     setSaveError('');
   }, [removeImage]);
 
-  return { fields, errors, image, savedImage, reading, result, readError, loading, blocked, saving, saveError, saved, tax, hasImage, update, chooseType, beforePicker, takeImage, removeImage, save, reset, isHigh, highConfirmed, setHighConfirmed, recoveredNotice };
+  return { fields, errors, image, savedImage, reading, result, enhancing, readError, loading, blocked, saving, saveError, saved, tax, hasImage, update, chooseType, beforePicker, takeImage, removeImage, save, reset, isHigh, highConfirmed, setHighConfirmed, recoveredNotice };
 }

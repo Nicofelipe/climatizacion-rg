@@ -18,6 +18,10 @@ export interface ReceiptReading {
   confidence: Record<ReadingField, Confidence>;
   fromTimbre: boolean;
   warnings: string[];
+  /** Breve descripción de lo comprado (solo la lectura avanzada la trae). */
+  description?: string;
+  /** true cuando la lectura incluye la del servidor (Gemini). */
+  enhanced?: boolean;
 }
 
 const clean = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();

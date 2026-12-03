@@ -29,6 +29,9 @@ services:
       RECEIPT_STORAGE: ${RECEIPT_STORAGE:-drive}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Falta GOOGLE_CLIENT_ID}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Falta GOOGLE_CLIENT_SECRET}
+      # Lectura avanzada de boletas (opcional, plan gratuito de Google AI Studio).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       GOOGLE_REDIRECT_URI: "https://${BOLETAS_DOMAIN}/api/storage/google-drive/callback"
       GOOGLE_LOGIN_REDIRECT_URI: "https://${BOLETAS_DOMAIN}/api/auth/google/callback"
       GOOGLE_LOGIN_APP_REDIRECTS: "https://${BOLETAS_DOMAIN}/google-login,climatizacion-rg://google-login"

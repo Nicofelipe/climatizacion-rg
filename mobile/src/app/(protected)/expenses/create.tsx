@@ -115,10 +115,11 @@ export default function ReceiptFormScreen() {
         <View style={{ flex: wide ? 1 : undefined, gap: 18 }}>
           {form.recoveredNotice ? <Banner tone="info" title="Elige la foto otra vez">Tu teléfono cerró la app por falta de memoria mientras elegías la foto. Lo que habías escrito sigue aquí.</Banner> : null}
           {form.reading === 'working' ? <Card style={{ alignItems: 'center', paddingVertical: 28 }}><ActivityIndicator color={Colors.primary} size="large" /><Text style={{ fontWeight: '700' }}>Leyendo la boleta…</Text><Text style={kit.caption}>La lectura se hace en tu equipo. Puedes completar los datos mientras tanto.</Text></Card> : null}
+          {form.reading === 'done' && form.enhancing === 'working' ? <Banner tone="info" icon="sparkles-outline" title="Mejorando la lectura…">Revisando la foto con la lectura avanzada. Los datos pueden completarse en unos segundos.</Banner> : null}
           {form.reading === 'failed' ? <Banner tone="warning" title="No pudimos leer la foto">{`${form.readError} Puedes completar los datos a mano.`}</Banner> : null}
           {form.reading === 'done' && result ? result.fromTimbre
             ? <Banner tone="success" icon="shield-checkmark-outline" title="Timbre del SII leído">Número, fecha, total y RUT vienen del código del documento. Confirma el tipo de gasto.</Banner>
-            : <Banner tone={result.warnings.length ? 'warning' : 'success'} title={result.warnings.length ? 'Revisa estos datos con la foto' : 'Datos leídos'}>
+            : <Banner tone={result.warnings.length ? 'warning' : 'success'} icon={result.enhanced ? 'sparkles-outline' : undefined} title={result.warnings.length ? 'Revisa estos datos con la foto' : result.enhanced ? 'Datos leídos con lectura avanzada' : 'Datos leídos'}>
               <View style={{ gap: 3 }}>{(result.warnings.length ? result.warnings : ['Compáralos con la foto antes de guardar.']).map(text => <Text key={text} style={{ fontSize: 13, lineHeight: 19, color: result.warnings.length ? Colors.warning : Colors.success }}>{text}</Text>)}</View>
             </Banner> : null}
           {!showForm ? <Button title="Prefiero escribir los datos" variant="ghost" icon="create-outline" onPress={() => setManual(true)} /> : <>

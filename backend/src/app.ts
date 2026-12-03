@@ -9,6 +9,7 @@ import authRoutes from './routes/auth.routes';
 import budgetRoutes from './routes/budget.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import expenseRoutes from './routes/expense.routes';
+import receiptReadRoutes from './routes/receiptRead.routes';
 import healthRoutes from './routes/health.routes';
 import notificationRoutes from './routes/notification.routes';
 import reportRoutes from './routes/report.routes';
@@ -50,6 +51,7 @@ export function createApp(webDir = process.env.WEB_DIR) {
   api.use('/health', healthRoutes);
   api.use('/auth', authRoutes);
   api.use('/expenses', expenseRoutes);
+  api.use('/receipts', receiptReadRoutes);
   api.use('/suppliers', supplierRoutes);
   api.use('/budgets', budgetRoutes);
   api.use('/storage', storageRoutes);
