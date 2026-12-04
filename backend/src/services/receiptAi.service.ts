@@ -16,7 +16,7 @@ Reglas:
 - exempt: monto exento, si aparece. specificTax: impuesto específico de combustibles (Imp. Esp., Impto. Específico, IEC), si aparece.
 - folio: el número del documento (Folio, N°, Boleta Electrónica N°). Nunca un RUT, un código de autorización, de caja, de terminal ni de resolución del SII.
 - Voucher de tarjeta que dice "Válido como boleta" (Transbank, Getnet, SumUp, Mercado Pago u otro): es una boleta electrónica. documentType BOLETA; folio el "N° Boleta" si aparece, si no el "N° de operación"; supplierName y supplierRut del comercio.
-- date: fecha de emisión en formato AAAA-MM-DD.
+- date: fecha de emisión en formato AAAA-MM-DD. En Chile se escribe día/mes/año: "02/12/26" es el 2 de diciembre de 2026 (2026-12-02), nunca el 12 de febrero.
 - supplierName y supplierRut: el comercio EMISOR (arriba del documento, junto a "R.U.T."), no el cliente.
 - documentType: FACTURA solo si dice factura; BOLETA para boletas, boletas electrónicas y vouchers "válido como boleta"; OTRO si es un voucher de tarjeta que no dice "válido como boleta", una cotización, guía de despacho u otro papel.
 - category: el tipo de gasto más probable. summary: qué se compró, en pocas palabras (máximo 12).
