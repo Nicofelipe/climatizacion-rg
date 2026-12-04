@@ -13,6 +13,16 @@ const labels: Record<string, string> = { PENDING: 'Pendiente', APPROVED: 'Aproba
 const vatLabels: Record<string, string> = { CALCULATED: 'Calculado 19%', RECEIPT: 'Impreso en documento', EXEMPT: 'Exento', NOT_STATED: 'No informado', FUEL: 'Combustible: 19% sin impuesto específico' };
 const navy = 'FF0A4F4D', teal = 'FF0B7F7C', light = 'FFDDF5F4', gray = 'FF4A5963', stripe = 'FFF4F8F8';
 const moneyKeys = ['NetAmount', 'VatAmount', 'TotalAmount'] as const;
+/** Enlace a la foto: en Drive, el archivo; si quedó en el servidor, el detalle en la app (pide iniciar sesión). */
+const appUrl = () => {
+  const configured = process.env.APP_URL || process.env.GOOGLE_REDIRECT_URI;
+  try { return configured ? new URL(configured).origin : null; } catch { return null; }
+};
+export function photoLink(row: Pick<Expense, 'Id' | 'FileProvider' | 'FileProviderFileId'>) {
+  if (row.FileProvider === 'GOOGLE_DRIVE' && row.FileProviderFileId && /^[\w-]{10,200}$/.test(row.FileProviderFileId)) return `https://drive.google.com/file/d/${row.FileProviderFileId}/view`;
+  const origin = appUrl();
+  return row.FileProvider && origin ? `${origin}/expenses/${Number(row.Id)}` : null;
+}
 const specificTotal = (rows: Expense[]) => rows.reduce((sum, row) => sum + Number(row.SpecificTaxAmount ?? 0), 0);
 const totals = (rows: Expense[]) => moneyKeys.map(key => rows.reduce((sum, row) => sum + Number(row[key]), 0));
 
@@ -128,15 +138,24 @@ export async function buildExpenseWorkbook(expenses: Expense[], period: ReturnTy
   summary.pageSetup.printArea = `A1:E${Math.max(19, next - 2)}`;
 
   const columns = ['ID', 'Fecha boleta', 'Integrante', 'Código boleta', 'Tipo de gasto', 'Total sin IVA', 'IVA', 'Total CLP', 'Impuesto específico', 'Origen del IVA', 'Estado',
-    'Documento', 'Proveedor', 'RUT proveedor', 'Descripción', 'Motivo de rechazo', 'Registrada (hora Chile)'];
+    'Documento', 'Proveedor', 'RUT proveedor', 'Descripción', 'Motivo de rechazo', 'Registrada (hora Chile)', 'Foto'];
   function detail(name: string, values: Expense[], tableName: string) {
     const ws = workbook.addWorksheet(name);
-    ws.columns = [10, 15, 28, 20, 20, 17, 15, 17, 17, 26, 14, 14, 28, 17, 40, 40, 22].map(width => ({ width }));
+    ws.columns = [10, 15, 28, 20, 20, 17, 15, 17, 17, 26, 14, 14, 28, 17, 40, 40, 22, 14].map(width => ({ width }));
     heading(ws, name.toUpperCase(), columns.length);
     const data = values.map(row => [row.Id, date(row.ExpenseDate), row.UserName, row.ReceiptNumber, row.ExpenseTypeName,
       Number(row.NetAmount), Number(row.VatAmount), Number(row.TotalAmount), Number(row.SpecificTaxAmount ?? 0), vatLabels[row.VatSource] ?? 'Calculado 19%', labels[row.Status] ?? row.Status,
-      row.DocumentType === 'FACTURA' ? 'Factura' : 'Boleta', row.SupplierName ?? '', row.SupplierRut ?? '', row.Description ?? '', row.RejectionReason ?? '', registered(row.CreatedAt)]);
+      row.DocumentType === 'FACTURA' ? 'Factura' : 'Boleta', row.SupplierName ?? '', row.SupplierRut ?? '', row.Description ?? '', row.RejectionReason ?? '', registered(row.CreatedAt),
+      photoLink(row) ? 'Ver foto' : 'Sin foto']);
     ws.addTable({ name: tableName, ref: 'A8', headerRow: true, totalsRow: false, style: { theme: 'TableStyleMedium2', showRowStripes: true }, columns: columns.map(column => ({ name: column, filterButton: true })), rows: data });
+    // El enlace se arma solo con datos propios (id y archivo), nunca con texto escrito por usuarios.
+    values.forEach((row, index) => {
+      const link = photoLink(row);
+      if (!link) return;
+      const cell = ws.getCell(9 + index, columns.length);
+      cell.value = { text: 'Ver foto', hyperlink: link };
+      cell.font = { color: { argb: teal }, underline: true };
+    });
     ws.getRow(8).height = 30;
     paintRow(ws.getRow(8), columns.length, navy, 'FFFFFFFF', true);
     const totalRow = ws.getRow(10 + values.length);
@@ -148,7 +167,7 @@ export async function buildExpenseWorkbook(expenses: Expense[], period: ReturnTy
     totalRow.height = 30;
     for (const col of [6, 7, 8, 9]) ws.getColumn(col).numFmt = '#,##0';
     ws.pageSetup.printTitlesRow = '1:8';
-    ws.pageSetup.printArea = `A1:Q${totalRow.number}`;
+    ws.pageSetup.printArea = `A1:R${totalRow.number}`;
     if (!values.length) { ws.mergeCells(9, 1, 9, 5); ws.getCell('A9').value = 'Sin boletas de este estado en el período.'; ws.getCell('A9').font = { italic: true, color: { argb: gray } }; }
   }
   detail('Boletas aprobadas', approved, 'ClepitAprobadas');

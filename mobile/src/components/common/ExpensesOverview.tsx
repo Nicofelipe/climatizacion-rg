@@ -7,7 +7,7 @@ import { API_URL, authorized, requestJson } from '@/api/http';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Text from '@/components/ui/Text';
-import { Banner, Card, Chip, EmptyState, IconTile, ScreenHeader, Sheet, styles as kit, useWide } from '@/components/ui/kit';
+import { Banner, Card, Chip, EmptyState, IconTile, Pill, ScreenHeader, Sheet, styles as kit, useWide } from '@/components/ui/kit';
 import { expenseTypes, typeIcon, typeName } from '@/constants/expenseTypes';
 import { useAuth } from '@/hooks/useAuth';
 import { useExpenses } from '@/hooks/useExpenses';
@@ -44,7 +44,7 @@ export default function ExpensesOverview() {
   const [people, setPeople] = useState<Person[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Seleccionadas: id → total. «Seleccionar todas» trae todas las pendientes, no solo las cargadas en pantalla.
-  const [selected, setSelected] = useState<Map<number, number>>(new Map());
+  const [selected, setSelected] = useState<Map<number, { total: number; similar: boolean }>>(new Map());
   const [selectingAll, setSelectingAll] = useState(false);
   const [decision, setDecision] = useState<'APPROVED' | 'REJECTED' | null>(null);
   const [reason, setReason] = useState('');
@@ -79,11 +79,12 @@ export default function ExpensesOverview() {
   const activeFilters = [worker, typeId, from, to].filter(Boolean).length;
   const selectable = admin && reviewOnly;
   const allSelected = items.length > 0 && selected.size >= (summary?.total ?? items.length) && items.every(item => selected.has(item.Id));
-  const highSelected = [...selected.values()].filter(total => total >= HIGH_AMOUNT).length;
-  const selectedTotal = [...selected.values()].reduce((sum, total) => sum + total, 0);
+  const highSelected = [...selected.values()].filter(value => value.total >= HIGH_AMOUNT).length;
+  const similarSelected = [...selected.values()].filter(value => value.similar).length;
+  const selectedTotal = [...selected.values()].reduce((sum, value) => sum + value.total, 0);
 
   function clear() { setWorker(undefined); setTypeId(undefined); setFrom(''); setTo(''); router.setParams({ workerId: undefined }); }
-  function toggle(item: Expense) { setSelected(current => { const next = new Map(current); if (next.has(item.Id)) next.delete(item.Id); else if (next.size < MAX_BATCH) next.set(item.Id, Number(item.TotalAmount)); return next; }); }
+  function toggle(item: Expense) { setSelected(current => { const next = new Map(current); if (next.has(item.Id)) next.delete(item.Id); else if (next.size < MAX_BATCH) next.set(item.Id, { total: Number(item.TotalAmount), similar: Boolean(item.SimilarCount) }); return next; }); }
 
   async function selectAll() {
     if (allSelected) { setSelected(new Map()); return; }
@@ -91,10 +92,10 @@ export default function ExpensesOverview() {
     setSelectingAll(true);
     setNotice(null);
     try {
-      const next = new Map<number, number>();
+      const next = new Map<number, { total: number; similar: boolean }>();
       for (let page = 1; next.size < MAX_BATCH; page++) {
         const result = await searchExpensesApi(token, filters, page, 100);
-        for (const item of result.expenses) if (next.size < MAX_BATCH) next.set(item.Id, Number(item.TotalAmount));
+        for (const item of result.expenses) if (next.size < MAX_BATCH) next.set(item.Id, { total: Number(item.TotalAmount), similar: Boolean(item.SimilarCount) });
         if (result.expenses.length < 100 || page * 100 >= result.total) break;
       }
       setSelected(next);
@@ -168,7 +169,7 @@ export default function ExpensesOverview() {
   const tableRow = (item: Expense) => <Pressable accessibilityRole="button" accessibilityLabel={`Ver boleta ${item.ReceiptNumber}`} onPress={() => open(item.Id)} style={({ pressed }) => [s.tableRow, s.tableBody, (pressed || selected.has(item.Id)) && { backgroundColor: Colors.primarySofter }]}>
     {selectable ? checkbox(item) : null}
     <Text style={[s.td, { flex: 1 }]}>{shortDate(item.ExpenseDate)}</Text>
-    <Text numberOfLines={1} style={[s.td, { flex: 2, fontWeight: '700' }]}>{item.SupplierName ?? 'Sin comercio'}</Text>
+    <View style={{ flex: 2, flexDirection: 'row', alignItems: 'center', gap: 6 }}><Text numberOfLines={1} style={[s.td, { flexShrink: 1, fontWeight: '700' }]}>{item.SupplierName ?? 'Sin comercio'}</Text>{item.SimilarCount ? <Pill label="¿Duplicada?" tone="danger" icon="copy-outline" /> : null}</View>
     <Text numberOfLines={1} style={[s.td, { flex: 1.2 }]}>{item.DocumentType === 'FACTURA' ? 'F ' : ''}{item.ReceiptNumber}</Text>
     <Text numberOfLines={1} style={[s.td, { flex: 1.3 }]}>{typeName(item.ExpenseTypeName)}</Text>
     {admin ? <Text numberOfLines={1} style={[s.td, { flex: 1.5 }]}>{item.UserId === user?.id ? 'Yo' : item.UserName}</Text> : null}
@@ -183,6 +184,7 @@ export default function ExpensesOverview() {
       <View style={{ flex: 1, gap: 2 }}><Text numberOfLines={1} style={{ fontWeight: '700' }}>{item.SupplierName ?? typeName(item.ExpenseTypeName)}</Text><Text numberOfLines={1} style={kit.caption}>{item.DocumentType === 'FACTURA' ? 'Factura' : 'Boleta'} {item.ReceiptNumber} · {typeName(item.ExpenseTypeName)}</Text></View>
       <Text style={{ fontSize: 17, fontWeight: '800', color: Colors.primaryText }}>{formatCurrency(item.TotalAmount)}</Text>
     </View>
+    {item.SimilarCount ? <Pill label="Posible duplicado: compárala antes de aprobar" tone="danger" icon="copy-outline" /> : null}
     <View style={kit.between}><ExpenseStatus status={item.Status} /><Text numberOfLines={1} style={[kit.caption, { flexShrink: 1 }]}>{admin ? `${item.UserId === user?.id ? 'Yo' : item.UserName} · ` : ''}{readableDate(item.ExpenseDate)}</Text></View>
     {item.Status === 'REJECTED' && item.RejectionReason ? <Text numberOfLines={2} style={{ fontSize: 13, color: Colors.danger }}>Motivo: {item.RejectionReason}</Text> : null}
   </Pressable>;
@@ -205,6 +207,7 @@ export default function ExpensesOverview() {
     <Sheet visible={decision !== null} title={decision === 'APPROVED' ? 'Aprobar boletas' : 'Rechazar boletas'} onClose={() => { if (!reviewing) setDecision(null); }}
       footer={<View style={{ flexDirection: 'row', gap: 10 }}><Button title="Cancelar" variant="secondary" style={{ flex: 1 }} disabled={reviewing} onPress={() => setDecision(null)} /><Button title={decision === 'APPROVED' ? 'Aprobar' : 'Rechazar'} variant={decision === 'APPROVED' ? 'success' : 'danger'} style={{ flex: 1 }} loading={reviewing} onPress={() => { void confirmReview(); }} /></View>}>
       <Text style={kit.subtitle}>{selected.size} {selected.size === 1 ? 'boleta' : 'boletas'} por {formatCurrency(selectedTotal)}. Se guardará tu nombre y la fecha de la revisión.</Text>
+      {decision === 'APPROVED' && similarSelected ? <Banner tone="danger" icon="copy-outline">{`${similarSelected === 1 ? 'Una de ellas se parece' : `${similarSelected} de ellas se parecen`} a otra boleta ya registrada (mismo número, o misma persona, fecha y total). Ábrela y compárala antes de aprobar.`}</Banner> : null}
       {decision === 'APPROVED' && highSelected ? <Banner tone="warning">{`${highSelected === 1 ? 'Una de ellas es' : `${highSelected} de ellas son`} de un millón de pesos o más. Revisa la foto antes de aprobar.`}</Banner> : null}
       {decision === 'REJECTED' ? <Input label="Motivo (lo verá cada trabajador)" value={reason} onChangeText={setReason} multiline maxLength={1000} /> : null}
       {notice?.tone === 'danger' ? <Banner tone="danger">{notice.text}</Banner> : null}

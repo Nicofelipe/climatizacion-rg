@@ -13,10 +13,12 @@ export interface Expense {
   SupplierId: number | null; SupplierName: string | null; SupplierRut: string | null;
   NetAmount: number; VatAmount: number; VatSource: VatSource; TotalAmount: number; SpecificTaxAmount?: number;
   Description: string | null; Status: ExpenseStatusValue; CreatedAt: string; RejectionReason: string | null;
+  /** Para administradores: otras boletas vigentes con el mismo número, o misma persona, fecha y total. */
+  SimilarCount?: number;
 }
 
 export interface ExpenseDetail extends Expense {
-  CanReview?: boolean; DriveSyncPending?: boolean; SimilarCount?: number;
+  CanReview?: boolean; DriveSyncPending?: boolean;
   ReviewedAt: string | null; ReviewedByName: string | null;
   file: { Id: number; OriginalFileName: string; MimeType: string | null; FileSize: number | null } | null;
 }
@@ -95,6 +97,18 @@ export async function saveExpenseApi(token: string, data: CreateExpenseRequest, 
 }
 
 /** Lectura avanzada en el servidor. null si no está activada o no respondió: la app sigue con la del equipo. */
+export interface DuplicateReceipt { id: number | null; expenseDate: string; totalAmount: number; status: ExpenseStatusValue; own: boolean; userName: string | null }
+/** ¿La empresa ya tiene esta boleta? Misma regla que bloquea al guardar. Si no se puede consultar, devuelve null. */
+export async function checkDuplicateApi(token: string, input: { receiptNumber: string; documentType: DocumentType; supplierRut?: string | null; expenseDate?: string; totalAmount?: number; exceptId?: number }, signal?: AbortSignal): Promise<DuplicateReceipt | null> {
+  const query = new URLSearchParams({ receiptNumber: input.receiptNumber, documentType: input.documentType });
+  if (input.supplierRut) query.set('supplierRut', input.supplierRut);
+  if (input.expenseDate) query.set('expenseDate', input.expenseDate);
+  if (input.totalAmount) query.set('totalAmount', String(input.totalAmount));
+  if (input.exceptId) query.set('exceptId', String(input.exceptId));
+  try { return (await requestJson(`${API_URL}/expenses/duplicate-check?${query}`, { headers: authorized(token), signal })).duplicate ?? null; }
+  catch { return null; }
+}
+
 export async function readReceiptApi(token: string, uri: string, mimeType?: string | null): Promise<import('@/utils/receiptMerge').AiReading | null> {
   const form = new FormData();
   await appendImage(form, uri, mimeType);

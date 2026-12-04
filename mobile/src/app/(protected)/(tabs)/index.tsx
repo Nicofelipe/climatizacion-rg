@@ -10,6 +10,7 @@ import RefreshableScrollView from '@/components/common/RefreshableScrollView';
 import Button from '@/components/ui/Button';
 import Text from '@/components/ui/Text';
 import { Banner, Card, EmptyState, IconTile, ScreenHeader, SectionTitle, Segmented, styles as kit, useWide } from '@/components/ui/kit';
+import MonthCloseReminder from '@/components/common/MonthCloseReminder';
 import { typeIcon, typeName } from '@/constants/expenseTypes';
 import { useAuth } from '@/hooks/useAuth';
 import { useExpenseDashboard } from '@/hooks/useExpenseDashboard';
@@ -44,6 +45,7 @@ export default function Dashboard() {
 
       {error ? <Banner tone="danger" title="No pudimos cargar tu resumen" action={<Button compact variant="secondary" title="Reintentar" onPress={reload} style={{ alignSelf: 'flex-start' }} />}>{error}</Banner> : null}
       {loading && !data ? <Card style={{ alignItems: 'center', paddingVertical: 60 }}><ActivityIndicator color={Colors.primary} /></Card> : data ? <>
+        {admin ? <MonthCloseReminder pending={data.pendingAllTime ?? 0} onReview={openReview} /> : null}
         {admin && data.pendingAllTime ? <Pressable accessibilityRole="button" onPress={openReview} style={({ pressed }) => [s.attention, pressed && { opacity: 0.85 }]}>
           <IconTile icon="hourglass-outline" tone="warning" />
           <View style={{ flex: 1, gap: 2 }}><Text style={{ fontWeight: '700' }}>{data.pendingAllTime === 1 ? '1 boleta pendiente' : `${data.pendingAllTime} boletas pendientes`}</Text><Text style={kit.caption}>Revísalas y apruébalas, una a una o varias a la vez.</Text></View>

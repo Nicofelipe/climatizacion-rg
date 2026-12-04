@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { VatSource } from '@/api/expense.api';
 import FormScrollView from '@/components/common/FormScrollView';
@@ -17,6 +17,7 @@ import { useReceiptForm } from '@/hooks/useReceiptForm';
 import { BorderRadius, Colors } from '@/theme';
 import { amountDigits, formatCurrency, groupDigits } from '@/utils/currency';
 import { forgetCapture } from '@/utils/pendingCapture';
+import { finishDraft, takeDraft } from '@/utils/receiptDraft';
 import { todayReceiptDate } from '@/utils/receiptDate';
 import type { Confidence, ReadingField } from '@/utils/receiptOcrParser';
 import { formatRut, validRut } from '@/utils/receiptText';
@@ -41,7 +42,7 @@ function openLibrary(options: ImagePicker.ImagePickerOptions) {
 }
 
 export default function ReceiptFormScreen() {
-  const params = useLocalSearchParams<{ editId?: string }>();
+  const params = useLocalSearchParams<{ editId?: string; draft?: string }>();
   const editId = /^\d+$/.test(params.editId ?? '') ? Number(params.editId) : undefined;
   const form = useReceiptForm(editId);
   const { fields, errors, result } = form;
@@ -49,6 +50,15 @@ export default function ReceiptFormScreen() {
   const [viewer, setViewer] = useState(false);
   const [pickError, setPickError] = useState('');
   const [manual, setManual] = useState(false);
+  // Foto que viene de «Subir varias», ya leída: se carga una sola vez.
+  const draftKey = useRef(params.draft);
+  const { takePrepared } = form;
+  useEffect(() => {
+    if (editId || form.loading) return;
+    const draft = takeDraft(params.draft);
+    if (draft) takePrepared(draft);
+  }, [params.draft, editId, form.loading, takePrepared]);
+  useEffect(() => { if (form.saved && draftKey.current) finishDraft(draftKey.current, form.saved.id); }, [form.saved]);
   const today = todayReceiptDate();
   const firstDate = `${Number(today.slice(0, 4)) - (today.slice(5) <= '03-15' ? 1 : 0)}-01-01`;
   const preview = form.image?.uri ?? form.savedImage?.uri ?? null;
@@ -85,7 +95,8 @@ export default function ReceiptFormScreen() {
       </Text>
       {form.saved.notice ? <Banner tone="warning">{form.saved.notice}</Banner> : null}
       <View style={{ alignSelf: 'stretch', gap: 10 }}>
-        {!editId ? <Button title="Registrar otra boleta" icon="add" onPress={() => { setManual(false); form.reset(); }} /> : null}
+        {draftKey.current ? <Button title="Volver a la carga de varias" icon="albums-outline" onPress={() => router.back()} />
+          : !editId ? <Button title="Registrar otra boleta" icon="add" onPress={() => { setManual(false); form.reset(); }} /> : null}
         <Button title="Ver la boleta" variant="secondary" onPress={() => router.replace({ pathname: '/(protected)/expenses/[id]', params: { id: String(form.saved!.id) } })} />
         <Button title="Ir a mis boletas" variant="ghost" onPress={() => router.replace('/(protected)/(tabs)/expenses')} />
       </View>
@@ -103,6 +114,7 @@ export default function ReceiptFormScreen() {
       <Button title={preview ? 'Tomar otra foto' : 'Tomar foto y leer datos'} icon="camera-outline" variant={preview ? 'secondary' : 'primary'} onPress={() => { void pick(true); }} disabled={form.reading === 'working' || form.saving} />
       <Button title={preview ? 'Elegir otra imagen' : 'Elegir una imagen'} icon="images-outline" variant={preview ? 'ghost' : 'secondary'} onPress={() => { void pick(false); }} disabled={form.reading === 'working' || form.saving} />
       {editId && form.image ? <Button title="Conservar la foto original" variant="ghost" onPress={form.removeImage} disabled={form.saving} /> : null}
+      {!editId && !preview && !draftKey.current ? <Button title="Subir varias boletas" icon="albums-outline" variant="ghost" onPress={() => router.push('/(protected)/expenses/batch')} /> : null}
     </View>
     {errors.image || pickError ? <Text accessibilityRole="alert" style={local.error}>{pickError || errors.image}</Text> : null}
   </Card>;
@@ -178,6 +190,10 @@ export default function ReceiptFormScreen() {
                 <Ionicons name={form.highConfirmed ? 'checkbox' : 'square-outline'} size={22} color={Colors.warning} />
                 <Text style={{ flex: 1, fontSize: 14, color: Colors.warning }}>Es un monto alto. Lo comparé con la foto y es correcto.</Text>
               </Pressable>
+            </Banner> : null}
+            {form.duplicate ? <Banner tone="danger" icon="copy-outline" title="Esta boleta ya está registrada"
+              action={form.duplicate.id ? <Button compact variant="secondary" title="Ver la registrada" onPress={() => router.push({ pathname: '/(protected)/expenses/[id]', params: { id: String(form.duplicate!.id) } })} style={{ alignSelf: 'flex-start' }} /> : undefined}>
+              {`Hay una ${form.duplicate.status === 'APPROVED' ? 'aprobada' : 'pendiente'} con el mismo número${form.duplicate.own ? ', rendida por ti' : form.duplicate.userName ? `, rendida por ${form.duplicate.userName}` : ''}: ${form.duplicate.expenseDate.split('-').reverse().join('-')} por ${formatCurrency(form.duplicate.totalAmount)}. Si es otra boleta, revisa el número y el comercio.`}
             </Banner> : null}
             {form.saveError ? <Banner tone="danger" title="No se guardó la boleta">{form.saveError}</Banner> : null}
             <Button title={form.saving ? 'Guardando…' : editId ? 'Guardar cambios' : 'Guardar boleta'} icon="checkmark-circle-outline" loading={form.saving} disabled={form.reading === 'working'} onPress={() => { void form.save(); }} />

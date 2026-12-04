@@ -29,6 +29,10 @@ export interface CreatedExpenseRow {
 export interface ExpenseListRow extends CreatedExpenseRow {
   UserName: string; ExpenseTypeName: string; SupplierName: string | null; SupplierRut: string | null;
   RejectionReason: string | null;
+  /** Solo en el reporte: dónde está la foto. */
+  FileProvider?: string | null; FileProviderFileId?: string | null;
+  /** Solo en el listado para administradores: otras boletas vigentes con el mismo número, o misma persona, fecha y total. */
+  SimilarCount?: number;
 }
 
 interface ExpenseDetailRow extends ExpenseListRow {
@@ -100,6 +104,34 @@ export async function finishExpenseSync(companyId: number, expenseId: number) {
     COMMIT TRANSACTION; END TRY BEGIN CATCH IF @@TRANCOUNT>0 ROLLBACK TRANSACTION; THROW; END CATCH;`, [expenseId, companyId]);
 }
 
+/** Boletas vigentes parecidas: mismo número, o misma persona, fecha y total. */
+const similarCount = `(SELECT COUNT(*) FROM dbo.Expense o WHERE o.CompanyId=e.CompanyId AND o.Id<>e.Id AND o.IsDeleted=0 AND o.Status<>N'REJECTED'
+          AND (o.ReceiptKey=e.ReceiptKey OR (o.UserId=e.UserId AND o.ExpenseDate=e.ExpenseDate AND o.TotalAmount=e.TotalAmount)))`;
+
+/**
+ * Antes de guardar: ¿la empresa ya tiene esta boleta? Usa la misma regla que bloquea al guardar (duplicateCheck).
+ * Solo devuelve lo necesario para avisar; el nombre de quien la rindió, solo a administradores.
+ */
+export async function findDuplicateReceipt(input: {
+  companyId: number; userId: number; role: string; receiptNumber: string; documentType: 'BOLETA' | 'FACTURA';
+  supplierRut: string | null; expenseDate: string | null; totalAmount: number | null; exceptId: number;
+}) {
+  const rows = await executeQuery<{ Id: number; ExpenseDate: string | Date; TotalAmount: number; Status: string; UserId: number; UserName: string }>(`
+    SELECT TOP 1 d.Id,d.ExpenseDate,d.TotalAmount,d.Status,d.UserId,u.FirstName+N' '+u.LastName AS UserName
+    FROM dbo.Expense d JOIN dbo.AppUser u ON u.Id=d.UserId AND u.CompanyId=d.CompanyId
+    LEFT JOIN dbo.Supplier s ON s.Id=d.SupplierId AND s.CompanyId=d.CompanyId
+    WHERE d.CompanyId=? AND d.ReceiptKey=? AND d.DocumentType=? AND d.Id<>? AND d.IsDeleted=0 AND d.Status<>N'REJECTED'
+      AND ((? IS NOT NULL AND s.Rut=?) OR ((s.Rut IS NULL OR ? IS NULL) AND (d.ExpenseDate=? OR d.TotalAmount=?)))
+    ORDER BY d.Id DESC;`,
+    [input.companyId, receiptKey(input.receiptNumber), input.documentType, input.exceptId,
+      input.supplierRut, input.supplierRut, input.supplierRut, input.expenseDate, input.totalAmount]);
+  const match = rows[0];
+  if (!match) return null;
+  const own = match.UserId === input.userId;
+  return { id: own || input.role === 'ADMIN' ? match.Id : null, expenseDate: String(match.ExpenseDate instanceof Date ? match.ExpenseDate.toISOString() : match.ExpenseDate).slice(0, 10),
+    totalAmount: Number(match.TotalAmount), status: match.Status, own, userName: input.role === 'ADMIN' ? match.UserName : null };
+}
+
 const listColumns = `e.Id,e.UserId,owner.FirstName+N' '+owner.LastName AS UserName,e.DocumentType,e.ReceiptNumber,e.ExpenseDate,
         e.ExpenseTypeId,et.Name AS ExpenseTypeName,e.SupplierId,s.Name AS SupplierName,s.Rut AS SupplierRut,
         e.NetAmount,e.VatAmount,e.SpecificTaxAmount,e.VatSource,e.TotalAmount,e.Description,e.Status,e.CreatedAt,e.RejectionReason`;
@@ -111,8 +143,10 @@ const listJoins = `FROM dbo.Expense AS e
 /** Todas las boletas del alcance. `range` limita por fecha de la boleta (ambos extremos incluidos). */
 export async function getExpenses(companyId: number, userId: number, role: string, range?: { from: string; to: string }) {
   return executeQuery<ExpenseListRow>(`
-      SELECT ${listColumns}
+      SELECT ${listColumns},photo.Provider AS FileProvider,photo.ProviderFileId AS FileProviderFileId
       ${listJoins}
+      OUTER APPLY(SELECT TOP 1 f.Provider,f.ProviderFileId FROM dbo.[File] f
+        WHERE f.EntityType=N'EXPENSE' AND f.EntityId=e.Id AND f.CompanyId=e.CompanyId ORDER BY f.Id DESC) photo
       WHERE e.CompanyId=? AND e.IsDeleted=0 AND (?=1 OR e.UserId=?)${range ? ' AND e.ExpenseDate>=? AND e.ExpenseDate<=?' : ''}
       ORDER BY e.ExpenseDate DESC,e.Id DESC;`,
     [companyId, role === 'ADMIN' ? 1 : 0, userId, ...(range ? [range.from, range.to] : [])]);
@@ -158,9 +192,10 @@ export async function searchExpenses(input: ExpenseSearch) {
     SELECT e.Status,COUNT(*) AS Total,SUM(e.TotalAmount) AS Amount ${listJoins} WHERE ${where.join(' AND ')} GROUP BY e.Status;`, params);
   if (input.status) add('e.Status=?', input.status);
   const rows = await executeQuery<ExpenseListRow>(`
-    SELECT ${listColumns} ${listJoins} WHERE ${where.join(' AND ')}
+    SELECT ${listColumns},CASE WHEN ?=1 AND e.Status=N'PENDING' THEN ${similarCount} ELSE 0 END AS SimilarCount
+    ${listJoins} WHERE ${where.join(' AND ')}
     ORDER BY e.ExpenseDate DESC,e.Id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY;`,
-    [...params, (input.page - 1) * input.pageSize, input.pageSize]);
+    [input.role === 'ADMIN' ? 1 : 0, ...params, (input.page - 1) * input.pageSize, input.pageSize]);
   const states = (['PENDING', 'APPROVED', 'REJECTED'] as const).map(status => {
     const row = totals.find(item => item.Status === status);
     return { status, count: row?.Total ?? 0, amount: Number(row?.Amount ?? 0) };
@@ -175,8 +210,7 @@ export async function getExpenseById(companyId: number, expenseId: number, userI
         CAST(CASE WHEN e.UserId<>? OR (SELECT COUNT(*) FROM dbo.AppUser approver JOIN dbo.Role ar ON ar.Id=approver.RoleId
           WHERE approver.CompanyId=e.CompanyId AND approver.IsActive=1 AND ar.Name=N'ADMIN' AND ar.IsActive=1)=1 THEN 1 ELSE 0 END AS bit) AS CanReview,
         e.ReviewedAt,e.DriveSyncPending,reviewer.FirstName+N' '+reviewer.LastName AS ReviewedByName,
-        (SELECT COUNT(*) FROM dbo.Expense o WHERE o.CompanyId=e.CompanyId AND o.Id<>e.Id AND o.IsDeleted=0 AND o.Status<>N'REJECTED'
-          AND (o.ReceiptKey=e.ReceiptKey OR (o.UserId=e.UserId AND o.ExpenseDate=e.ExpenseDate AND o.TotalAmount=e.TotalAmount))) AS SimilarCount,
+        ${similarCount} AS SimilarCount,
         f.Id AS FileId,f.Provider AS FileProvider,f.ProviderFileId AS FileProviderFileId,f.OriginalFileName AS FileOriginalName,
         f.MimeType AS FileMimeType,f.FileSize AS FileSize
       ${listJoins}

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { API_URL, authorized, requestJson } from '@/api/http';
 import Button from '@/components/ui/Button';
@@ -23,6 +24,9 @@ export default function ReportsOverview() {
   const { token, user } = useAuth();
   const [period, setPeriod] = useState(() => availablePeriodOptions(0).currentPeriod);
   const [mode, setMode] = useState<'month' | 'year'>('month');
+  // El recordatorio de cierre abre esta pantalla con el mes a descargar.
+  const { period: askedPeriod } = useLocalSearchParams<{ period?: string }>();
+  useEffect(() => { if (askedPeriod && /^\d{4}-\d{2}$/.test(askedPeriod)) { setPeriod(askedPeriod); setMode('month'); } }, [askedPeriod]);
   const [chart, setChart] = useState<'daily' | 'monthly'>('daily');
   const [scope, setScope] = useState<ExpenseScope>('company');
   const [exporting, setExporting] = useState(false);

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CreateExpenseRequest, DocumentType, getExpenseApi, getExpenseImageApi, readReceiptApi, saveExpenseApi, VatSource } from '@/api/expense.api';
+import { checkDuplicateApi, CreateExpenseRequest, DocumentType, DuplicateReceipt, getExpenseApi, getExpenseImageApi, readReceiptApi, saveExpenseApi, VatSource } from '@/api/expense.api';
 import { mergeReadings } from '@/utils/receiptMerge';
 import { expenseTypes } from '@/constants/expenseTypes';
 import { useAuth } from '@/hooks/useAuth';
 import { parseReceiptText, recognizeReceipt } from '@/utils/receiptOcr';
 import type { ReceiptReading } from '@/utils/receiptOcrParser';
 import { rememberCapture, takeRecoveredCapture } from '@/utils/pendingCapture';
+import type { ReceiptDraft } from '@/utils/receiptDraft';
 import { includedVat, validRut } from '@/utils/receiptText';
 import { receiptSubmissionError } from '@/utils/receiptSubmission';
 import { notifyDataRefresh } from '@/utils/refreshEvents';
@@ -32,6 +33,17 @@ export function taxPreview(fields: Pick<ReceiptFields, 'totalAmount' | 'vatSourc
   const vat = fields.vatSource === 'CALCULATED' ? includedVat(total) : fields.vatSource === 'RECEIPT' ? Number(fields.vatAmount)
     : fields.vatSource === 'FUEL' && specific < total ? includedVat(total - specific) : 0;
   return { total, vat, net: total - vat, specific };
+}
+
+/** Campos del formulario a partir de una lectura (la misma regla que aplica el formulario al leer una foto). */
+export function readingToFields(value: ReceiptReading): ReceiptFields {
+  const typeId = value.suggestedType ?? null;
+  const vatSource = value.vatSource ?? expenseTypes.find(item => item.id === typeId)?.vatDefault ?? 'CALCULATED';
+  return {
+    ...empty, documentType: value.documentType, receiptNumber: value.receiptNumber, expenseDate: value.expenseDate, totalAmount: value.totalAmount,
+    typeId, vatSource, vatAmount: value.vatSource === 'RECEIPT' ? value.vatAmount : '', specificTaxAmount: value.specificTaxAmount,
+    supplierName: value.supplierName, supplierRut: value.supplierRut, description: value.description ?? '',
+  };
 }
 
 export function validateReceipt(fields: ReceiptFields, hasImage: boolean): FieldErrors {
@@ -76,6 +88,7 @@ export function useReceiptForm(editId?: number) {
   const [saved, setSaved] = useState<{ id: number; status: string; notice?: string | null } | null>(null);
   const [highConfirmed, setHighConfirmed] = useState(false);
   const [recoveredNotice, setRecoveredNotice] = useState(false);
+  const [duplicate, setDuplicate] = useState<DuplicateReceipt | null>(null);
   const attempt = useRef(0);
   const saveLock = useRef(false);
   // Campos que la persona ya cambió: una lectura posterior no los pisa.
@@ -196,6 +209,31 @@ export function useReceiptForm(editId?: number) {
     }
   }, [applyReading, token]);
 
+  /** Foto que ya se leyó en «Subir varias»: se usa su lectura sin volver a leerla. */
+  const takePrepared = useCallback((draft: ReceiptDraft) => {
+    attempt.current++;
+    setImage({ uri: draft.uri, mimeType: draft.mimeType });
+    setErrors(current => ({ ...current, image: undefined }));
+    setHighConfirmed(false);
+    setReadError('');
+    if (draft.reading) { setResult(draft.reading); applyReading(draft.reading); setReading('done'); setEnhancing(draft.reading.enhanced ? 'done' : 'off'); }
+    else { setResult(null); setReading('failed'); setEnhancing('off'); }
+  }, [applyReading]);
+
+  // Aviso temprano de duplicado: apenas hay número (y comercio, fecha o total), se pregunta al servidor.
+  const { receiptNumber, documentType, supplierRut, expenseDate, totalAmount } = fields;
+  useEffect(() => {
+    setDuplicate(null);
+    if (!token || blocked || saved || !receiptNumber.trim()) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void checkDuplicateApi(token, { receiptNumber: receiptNumber.trim(), documentType, supplierRut: validRut(supplierRut),
+        expenseDate: /^\d{4}-\d{2}-\d{2}$/.test(expenseDate) ? expenseDate : undefined, totalAmount: Number(totalAmount) || undefined, exceptId: editId },
+      controller.signal).then(found => { if (!controller.signal.aborted) setDuplicate(found); });
+    }, 600);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [token, blocked, saved, receiptNumber, documentType, supplierRut, expenseDate, totalAmount, editId]);
+
   // Foto que quedó pendiente porque Android cerró la app con la cámara abierta.
   useEffect(() => {
     if (loading || blocked) return;
@@ -265,5 +303,5 @@ export function useReceiptForm(editId?: number) {
     setSaveError('');
   }, [removeImage]);
 
-  return { fields, errors, image, savedImage, reading, result, enhancing, readError, loading, blocked, saving, saveError, saved, tax, hasImage, update, chooseType, beforePicker, takeImage, removeImage, save, reset, isHigh, highConfirmed, setHighConfirmed, recoveredNotice };
+  return { fields, errors, image, savedImage, reading, result, enhancing, readError, loading, blocked, saving, saveError, saved, tax, hasImage, update, chooseType, beforePicker, takeImage, takePrepared, removeImage, save, reset, isHigh, highConfirmed, setHighConfirmed, recoveredNotice, duplicate };
 }

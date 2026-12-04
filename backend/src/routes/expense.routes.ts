@@ -17,6 +17,8 @@ import { requireRole } from '../middlewares/role.middleware';
 import { getPendingReviews } from '../services/pendingReview.service';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { correctExpenseController, expenseHistoryController, retryExpenseSyncController } from '../controllers/expenseCorrection.controller';
+import { findDuplicateReceipt } from '../services/expense.service';
+import { normalizeRut } from '../utils/rut';
 
 const router = Router();
 const uploadLimit=fixedWindowLimit(30,300000,req=>{
@@ -32,6 +34,20 @@ router.get('/pending-review',authenticateToken,requireRole('ADMIN'),async(req:Au
 });
 router.post('/review', authenticateToken, requireRole('ADMIN'), reviewExpensesController);
 
+// Aviso temprano: el formulario pregunta si la boleta ya está registrada antes de guardarla.
+router.get('/duplicate-check', authenticateToken, async (req: AuthenticatedRequest, res) => {
+  const { receiptNumber, documentType = 'BOLETA', supplierRut, expenseDate, totalAmount, exceptId } = req.query;
+  if (typeof receiptNumber !== 'string' || !receiptNumber.trim() || receiptNumber.length > 50 || (documentType !== 'BOLETA' && documentType !== 'FACTURA')
+    || (expenseDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(expenseDate))) || (totalAmount !== undefined && !/^\d{1,12}$/.test(String(totalAmount)))
+    || (exceptId !== undefined && !/^\d{1,10}$/.test(String(exceptId)))) { res.status(400).json({ message: 'Datos no válidos.' }); return; }
+  try {
+    const user = req.user!;
+    const duplicate = await findDuplicateReceipt({ companyId: user.companyId, userId: user.userId, role: user.role, receiptNumber,
+      documentType, supplierRut: normalizeRut(supplierRut), expenseDate: expenseDate ? String(expenseDate) : null,
+      totalAmount: totalAmount ? Number(totalAmount) : null, exceptId: exceptId ? Number(exceptId) : 0 });
+    res.json({ duplicate });
+  } catch { res.status(503).json({ message: 'No fue posible revisar duplicados.' }); }
+});
 router.get('/:id', authenticateToken, getExpenseByIdController);
 router.get('/:id/history', authenticateToken, expenseHistoryController);
 router.post('/:id/corrections', authenticateToken, requireRole('ADMIN'), correctExpenseController);
