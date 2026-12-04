@@ -94,8 +94,23 @@ export async function buildExpenseWorkbook(expenses: Expense[], period: ReturnTy
   for (const n of [8, 13]) { paintRow(summary.getRow(n), 5, n === 8 ? navy : teal, 'FFFFFFFF', true); summary.getRow(n).height = n === 13 ? 42 : 30; }
   for (const n of [9, 10, 11, 15]) { paintRow(summary.getRow(n), 5, n % 2 ? stripe : 'FFFFFFFF', navy); summary.getRow(n).height = 28; }
 
-  // Gasto aprobado por tipo e integrante, listo para la contadora.
+  // Para la contadora: solo las facturas pueden dar crédito fiscal; el IVA de una boleta es parte del gasto.
   let next = 21;
+  summary.getRow(next).values = ['Aprobado por documento', 'Cantidad', 'Total sin IVA', 'IVA', 'Total CLP'];
+  paintRow(summary.getRow(next), 5, navy, 'FFFFFFFF', true);
+  for (const [label, type] of [['Facturas (IVA puede ser crédito fiscal)', 'FACTURA'], ['Boletas y vouchers (IVA no recuperable)', 'BOLETA']] as const) {
+    const values = approved.filter(row => row.DocumentType === type);
+    next++;
+    summary.getRow(next).values = [label, values.length, ...totals(values)];
+    paintRow(summary.getRow(next), 5, 'FFFFFFFF', navy);
+  }
+  next++;
+  summary.mergeCells(next, 1, next, 5);
+  summary.getCell(next, 1).value = 'Una factura da crédito fiscal solo si está a nombre de la empresa y el gasto es del giro; lo confirma la contadora.';
+  summary.getCell(next, 1).font = { size: 11, color: { argb: gray } };
+  next += 3;
+
+  // Gasto aprobado por tipo e integrante, listo para la contadora.
   for (const [title, key] of [['Aprobado por tipo de gasto', 'ExpenseTypeName'], ['Aprobado por integrante', 'UserName']] as const) {
     const groups = new Map<string, Expense[]>();
     for (const row of approved) groups.set(row[key], [...(groups.get(row[key]) ?? []), row]);

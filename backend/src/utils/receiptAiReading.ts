@@ -88,6 +88,7 @@ export function normalizeAiReading(raw: RawAiReading, now = new Date()): AiReadi
   const legibility = raw.legibility === 'BUENA' || raw.legibility === 'REGULAR' || raw.legibility === 'MALA' ? raw.legibility : 'REGULAR';
   const isReceipt = raw.isReceipt !== false;
   if (!isReceipt) warnings.unshift('La foto no parece una boleta o factura. Revisa que sea el documento correcto.');
+  else if (raw.documentType === 'OTRO') warnings.unshift('Parece un comprobante que no dice «Válido como boleta» (voucher, cotización o guía): pide la boleta o factura al comercio, porque sin ella el gasto no sirve como respaldo ante el SII.');
   if (legibility === 'MALA') warnings.unshift('La foto se ve poco legible: compara cada dato con el papel.');
 
   const show = (value: number | null) => value === null ? '' : String(value);

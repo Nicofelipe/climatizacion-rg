@@ -131,7 +131,7 @@ export default function ExpenseDetailScreen() {
           <Card>
             <SectionTitle title="Foto de respaldo" />
             {imageLoading ? <ActivityIndicator color={Colors.primary} style={{ padding: 50 }} /> : image ? <Pressable accessibilityRole="button" accessibilityLabel="Ampliar fotografía" onPress={() => setExpanded(true)}>
-              <Image source={{ uri: image }} style={s.photo} resizeMode="contain" onError={() => setImageError('No fue posible mostrar este formato de imagen.')} />
+              <Image source={{ uri: image }} style={s.photo} resizeMode="contain" resizeMethod="resize" onError={() => setImageError('No fue posible mostrar este formato de imagen.')} />
               <Text style={[kit.caption, { textAlign: 'center', marginTop: 8, color: Colors.primaryText }]}>Toca la foto para ampliarla</Text>
             </Pressable> : !expense.file ? <Text style={kit.subtitle}>Este registro no tiene una foto asociada.</Text> : null}
             {imageError ? <Banner tone="warning" action={<Button compact variant="secondary" title="Reintentar" onPress={reload} style={{ alignSelf: 'flex-start' }} />}>{imageError}</Banner> : null}

@@ -95,7 +95,7 @@ export default function ReceiptFormScreen() {
   const photoCard = <Card style={wide ? { width: 360 } : undefined}>
     <SectionTitle title="Foto de la boleta" caption={editId && !form.image ? 'Se conserva la foto guardada si no eliges otra.' : 'Completa, derecha y con buena luz. Incluye el timbre (código de barras).'} />
     {preview ? <Pressable accessibilityRole="button" accessibilityLabel="Ampliar la foto" onPress={() => setViewer(true)} style={local.photo}>
-      <Image source={{ uri: preview }} style={{ width: '100%', height: wide ? 420 : 240 }} resizeMode="contain" />
+      <Image source={{ uri: preview }} style={{ width: '100%', height: wide ? 420 : 240 }} resizeMode="contain" resizeMethod="resize" />
       <View style={local.expand}><Ionicons name="expand-outline" size={16} color={Colors.white} /><Text style={{ color: Colors.white, fontSize: 12, fontWeight: '600' }}>Ampliar</Text></View>
     </Pressable> : form.savedImage?.loading ? <ActivityIndicator color={Colors.primary} style={{ paddingVertical: 40 }} /> : <View style={local.placeholder}><Ionicons name="receipt-outline" size={44} color={Colors.borderStrong} /></View>}
     {form.savedImage?.error && !form.image ? <Banner tone="warning">{form.savedImage.error}</Banner> : null}
@@ -126,6 +126,9 @@ export default function ReceiptFormScreen() {
             <Card>
               <SectionTitle title="Documento" />
               <Segmented label="Tipo de documento" value={fields.documentType} onChange={documentType => form.update({ documentType })} options={[{ value: 'BOLETA', label: 'Boleta' }, { value: 'FACTURA', label: 'Factura' }]} />
+              <Text style={local.hint}>{fields.documentType === 'FACTURA'
+                ? 'La factura debe estar a nombre de la empresa (su RUT) para que la contadora use el IVA como crédito fiscal.'
+                : 'Un voucher de tarjeta sirve si dice «Válido como boleta»: su número es el «N° Boleta» o, si no aparece, el «N° de operación».'}</Text>
               <View style={[local.columns, !wide && { flexDirection: 'column' }]}>
                 <View style={local.column}><Input label={`Número de ${fields.documentType === 'FACTURA' ? 'factura' : 'boleta'}`} icon="pricetag-outline" value={fields.receiptNumber} onChangeText={receiptNumber => form.update({ receiptNumber })} placeholder="Ej: 12345" error={errors.receiptNumber} badge={badge('receiptNumber')} maxLength={50} autoCapitalize="characters" /></View>
                 <View style={local.column}><ReceiptDateFilter label="Fecha de la boleta" field value={fields.expenseDate} onChange={expenseDate => form.update({ expenseDate })} clearable={false} minDate={firstDate} maxDate={today} error={errors.expenseDate} badge={badge('expenseDate')} /></View>
@@ -198,5 +201,6 @@ const local = StyleSheet.create({
   breakdown: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, padding: 14, borderRadius: BorderRadius.control, backgroundColor: Colors.surfaceMuted },
   amount: { flex: 1, minWidth: 90, gap: 2 },
   error: { color: Colors.danger, fontSize: 12, lineHeight: 17 },
+  hint: { color: Colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: -4 },
   done: { width: 76, height: 76, borderRadius: 38, backgroundColor: Colors.success, alignItems: 'center', justifyContent: 'center' },
 });

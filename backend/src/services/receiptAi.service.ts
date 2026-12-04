@@ -14,10 +14,11 @@ Reglas:
 - total: el monto final pagado (TOTAL, TOTAL A PAGAR, MONTO TOTAL). Nunca un subtotal, el efectivo entregado, el vuelto, la propina ni el pago con tarjeta.
 - net: monto neto o afecto, si aparece. vat: el IVA impreso (19%), si aparece; si el documento es exento, 0.
 - exempt: monto exento, si aparece. specificTax: impuesto específico de combustibles (Imp. Esp., Impto. Específico, IEC), si aparece.
-- folio: el número del documento (Folio, N°, Boleta Electrónica N°). Nunca un RUT, un número de autorización, de caja, de transacción ni de resolución del SII.
+- folio: el número del documento (Folio, N°, Boleta Electrónica N°). Nunca un RUT, un código de autorización, de caja, de terminal ni de resolución del SII.
+- Voucher de tarjeta que dice "Válido como boleta" (Transbank, Getnet, SumUp, Mercado Pago u otro): es una boleta electrónica. documentType BOLETA; folio el "N° Boleta" si aparece, si no el "N° de operación"; supplierName y supplierRut del comercio.
 - date: fecha de emisión en formato AAAA-MM-DD.
 - supplierName y supplierRut: el comercio EMISOR (arriba del documento, junto a "R.U.T."), no el cliente.
-- documentType: FACTURA solo si dice factura; BOLETA para boletas y boletas electrónicas; OTRO si es un voucher de tarjeta u otro papel.
+- documentType: FACTURA solo si dice factura; BOLETA para boletas, boletas electrónicas y vouchers "válido como boleta"; OTRO si es un voucher de tarjeta que no dice "válido como boleta", una cotización, guía de despacho u otro papel.
 - category: el tipo de gasto más probable. summary: qué se compró, en pocas palabras (máximo 12).
 - Si un dato no se ve o no estás seguro, usa null y explícalo en doubts. Nunca inventes ni calcules un dato que no esté impreso.
 - legibility: qué tan legible es la foto.`;
