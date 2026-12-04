@@ -18,7 +18,14 @@ Reglas:
 - Voucher de tarjeta que dice "Válido como boleta" (Transbank, Getnet, SumUp, Mercado Pago u otro): es una boleta electrónica. documentType BOLETA; folio el "N° Boleta" si aparece, si no el "N° de operación"; supplierName y supplierRut del comercio.
 - date: fecha de emisión en formato AAAA-MM-DD. En Chile se escribe día/mes/año: "02/12/26" es el 2 de diciembre de 2026 (2026-12-02), nunca el 12 de febrero.
 - supplierName y supplierRut: el comercio EMISOR (arriba del documento, junto a "R.U.T."), no el cliente.
-- documentType: FACTURA solo si dice factura; BOLETA para boletas, boletas electrónicas y vouchers "válido como boleta"; OTRO si es un voucher de tarjeta que no dice "válido como boleta", una cotización, guía de despacho u otro papel.
+- Tipos de documento que vas a ver y de dónde sale cada dato:
+  · Boleta electrónica (afecta) y ticket de supermercado o farmacia: el total ya incluye IVA; vat solo si está impreso ("IVA", "IVA incluido", "El IVA de esta boleta es"). Folio: "Boleta Electrónica N°" o "Folio".
+  · Boleta o factura EXENTA (dice "exenta" o "no afecta"): vat 0 y exempt igual al total.
+  · Factura electrónica: trae neto, IVA 19% y total; el emisor es quien la emite (arriba), no el cliente ("Señor(es)"). Folio: "Factura Electrónica N°".
+  · Boleta de papel (talonario timbrado por el SII): el folio suele estar impreso en rojo o arriba a la derecha.
+  · Combustible: puede traer impuesto específico; no lo sumes al IVA.
+  · Estacionamiento, peaje o TAG: muchas veces exenta; si no hay IVA impreso, vat null.
+- documentType: FACTURA solo si dice factura; BOLETA para boletas, boletas electrónicas y vouchers "válido como boleta"; OTRO si es un voucher de tarjeta que no dice "válido como boleta", una cotización, nota de venta, guía de despacho, nota de crédito, boleta de honorarios u otro papel.
 - category: el tipo de gasto más probable. summary: qué se compró, en pocas palabras (máximo 12).
 - Si un dato no se ve o no estás seguro, usa null y explícalo en doubts. Nunca inventes ni calcules un dato que no esté impreso.
 - legibility: qué tan legible es la foto.`;

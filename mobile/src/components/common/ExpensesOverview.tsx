@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { Expense, ExpenseFilters, ExpenseStatusValue, reviewExpensesApi } from '@/api/expense.api';
+import { Expense, ExpenseFilters, ExpenseStatusValue, reviewExpensesApi, searchExpensesApi } from '@/api/expense.api';
 import { API_URL, authorized, requestJson } from '@/api/http';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -13,6 +13,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { useExpenses } from '@/hooks/useExpenses';
 import { BorderRadius, Colors, Shadows } from '@/theme';
 import { formatCurrency, HIGH_AMOUNT } from '@/utils/currency';
+
+/** Máximo de boletas en una revisión por lotes (se envían al servidor de a 100). */
+const MAX_BATCH = 500;
 import { readableDate, shortDate } from '@/utils/dates';
 import { notifyDataRefresh } from '@/utils/refreshEvents';
 import ExpenseScopeSelector, { ExpenseScope } from './ExpenseScopeSelector';
@@ -40,7 +43,9 @@ export default function ExpensesOverview() {
   const [query, setQuery] = useState('');
   const [people, setPeople] = useState<Person[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  // Seleccionadas: id → total. «Seleccionar todas» trae todas las pendientes, no solo las cargadas en pantalla.
+  const [selected, setSelected] = useState<Map<number, number>>(new Map());
+  const [selectingAll, setSelectingAll] = useState(false);
   const [decision, setDecision] = useState<'APPROVED' | 'REJECTED' | null>(null);
   const [reason, setReason] = useState('');
   const [reviewing, setReviewing] = useState(false);
@@ -66,19 +71,36 @@ export default function ExpensesOverview() {
   }), [admin, scope, status, reviewOnly, worker, typeId, query, from, to, dateError]);
   const { items, summary, loading, loadingMore, error, hasMore, reload, loadMore } = useExpenses(token, filters);
   const { handlers, control, refresh } = useWebPullRefresh(loading, reload);
-  useEffect(() => { setSelected(new Set()); }, [filters]);
+  useEffect(() => { setSelected(new Map()); }, [filters]);
 
   const count = (value: StatusFilter) => value === 'ALL' ? summary?.states.reduce((sum, item) => sum + item.count, 0) : summary?.states.find(item => item.status === value)?.count;
   const visibleAmount = summary?.states.filter(item => reviewOnly || status === 'ALL' ? item.status !== 'REJECTED' : item.status === status).reduce((sum, item) => sum + item.amount, 0) ?? 0;
   const person = people.find(item => item.Id === worker);
   const activeFilters = [worker, typeId, from, to].filter(Boolean).length;
   const selectable = admin && reviewOnly;
-  const allSelected = items.length > 0 && items.every(item => selected.has(item.Id));
-  const highSelected = items.filter(item => selected.has(item.Id) && Number(item.TotalAmount) >= HIGH_AMOUNT).length;
-  const selectedTotal = items.filter(item => selected.has(item.Id)).reduce((sum, item) => sum + Number(item.TotalAmount), 0);
+  const allSelected = items.length > 0 && selected.size >= (summary?.total ?? items.length) && items.every(item => selected.has(item.Id));
+  const highSelected = [...selected.values()].filter(total => total >= HIGH_AMOUNT).length;
+  const selectedTotal = [...selected.values()].reduce((sum, total) => sum + total, 0);
 
   function clear() { setWorker(undefined); setTypeId(undefined); setFrom(''); setTo(''); router.setParams({ workerId: undefined }); }
-  function toggle(id: number) { setSelected(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else if (next.size < 100) next.add(id); return next; }); }
+  function toggle(item: Expense) { setSelected(current => { const next = new Map(current); if (next.has(item.Id)) next.delete(item.Id); else if (next.size < MAX_BATCH) next.set(item.Id, Number(item.TotalAmount)); return next; }); }
+
+  async function selectAll() {
+    if (allSelected) { setSelected(new Map()); return; }
+    if (!token || selectingAll) return;
+    setSelectingAll(true);
+    setNotice(null);
+    try {
+      const next = new Map<number, number>();
+      for (let page = 1; next.size < MAX_BATCH; page++) {
+        const result = await searchExpensesApi(token, filters, page, 100);
+        for (const item of result.expenses) if (next.size < MAX_BATCH) next.set(item.Id, Number(item.TotalAmount));
+        if (result.expenses.length < 100 || page * 100 >= result.total) break;
+      }
+      setSelected(next);
+    } catch (failure) { setNotice({ tone: 'danger', text: failure instanceof Error ? failure.message : 'No fue posible seleccionar todas.' }); }
+    finally { setSelectingAll(false); }
+  }
   const open = (id: number) => router.push({ pathname: '/(protected)/expenses/[id]', params: { id } });
 
   async function confirmReview() {
@@ -87,9 +109,17 @@ export default function ExpensesOverview() {
     setReviewing(true);
     setNotice(null);
     try {
-      const result = await reviewExpensesApi(token, [...selected], decision, reason);
-      setNotice({ tone: 'success', text: `${result.updated} ${result.updated === 1 ? 'boleta' : 'boletas'} ${decision === 'APPROVED' ? (result.updated === 1 ? 'aprobada' : 'aprobadas') : (result.updated === 1 ? 'rechazada' : 'rechazadas')}.` });
-      setSelected(new Set());
+      // El servidor revisa hasta 100 por vez: un lote grande se envía en partes, y si una falla se informa cuántas quedaron hechas.
+      const ids = [...selected.keys()];
+      let updated = 0;
+      try {
+        for (let start = 0; start < ids.length; start += 100) updated += (await reviewExpensesApi(token, ids.slice(start, start + 100), decision, reason)).updated;
+      } catch (failure) {
+        if (!updated) throw failure;
+        throw new Error(`Se guardaron ${updated} de ${ids.length}. ${failure instanceof Error ? failure.message : ''} Actualiza y revisa las que faltan.`);
+      }
+      setNotice({ tone: 'success', text: `${updated} ${updated === 1 ? 'boleta' : 'boletas'} ${decision === 'APPROVED' ? (updated === 1 ? 'aprobada' : 'aprobadas') : (updated === 1 ? 'rechazada' : 'rechazadas')}.` });
+      setSelected(new Map());
       setDecision(null);
       setReason('');
       notifyDataRefresh();
@@ -98,7 +128,7 @@ export default function ExpensesOverview() {
     finally { setReviewing(false); }
   }
 
-  const checkbox = (item: Expense) => <Pressable accessibilityRole="checkbox" aria-checked={selected.has(item.Id)} accessibilityLabel={`Seleccionar boleta ${item.ReceiptNumber}`} hitSlop={8} onPress={() => toggle(item.Id)}>
+  const checkbox = (item: Expense) => <Pressable accessibilityRole="checkbox" aria-checked={selected.has(item.Id)} accessibilityLabel={`Seleccionar boleta ${item.ReceiptNumber}`} hitSlop={8} onPress={() => toggle(item)}>
     <Ionicons name={selected.has(item.Id) ? 'checkbox' : 'square-outline'} size={24} color={selected.has(item.Id) ? Colors.primary : Colors.textMuted} />
   </Pressable>;
 
@@ -126,7 +156,7 @@ export default function ExpensesOverview() {
     {error ? <Banner tone="danger" action={<Button compact variant="secondary" title="Reintentar" onPress={reload} style={{ alignSelf: 'flex-start' }} />}>{error}</Banner> : null}
     <View style={kit.between}>
       <Text style={{ fontSize: 14, fontWeight: '700' }}>{summary ? `${summary.total} ${summary.total === 1 ? 'boleta' : 'boletas'} · ${formatCurrency(visibleAmount)}` : ' '}</Text>
-      {selectable && items.length ? <Button compact variant="ghost" title={allSelected ? 'Quitar selección' : 'Seleccionar todas'} onPress={() => setSelected(allSelected ? new Set() : new Set(items.slice(0, 100).map(item => item.Id)))} /> : null}
+      {selectable && items.length ? <Button compact variant="ghost" icon={allSelected ? 'close-outline' : 'checkmark-done-outline'} title={allSelected ? 'Quitar selección' : summary && summary.total > 1 ? `Seleccionar las ${Math.min(summary.total, MAX_BATCH)}` : 'Seleccionar todas'} loading={selectingAll} onPress={() => { void selectAll(); }} /> : null}
     </View>
     {wide && items.length ? <View style={[s.tableRow, s.tableHead]}>
       {selectable ? <View style={{ width: 24 }} /> : null}

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1024" y2="1024">
+      <stop offset="0" stop-color="#14A39A"/>
+      <stop offset="1" stop-color="#075E5C"/>
+    </linearGradient>
+    <linearGradient id="badge" gradientUnits="userSpaceOnUse" x1="556" y1="568" x2="852" y2="864">
+      <stop offset="0" stop-color="#FF8A5C"/>
+      <stop offset="1" stop-color="#F0552A"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <!-- sombra suave de la boleta -->
+  <path d="M318 214 h388 a42 42 0 0 1 42 42 v536 l-48.5 34 -48.5 -34 -48.5 34 -48.5 -34 -48.5 34 -48.5 -34 -48.5 34 -48.5 -34 -48.5 34 -48.5 -34 V256 a42 42 0 0 1 42 -42 z" fill="#043F3E" opacity="0.28" transform="translate(10 22)"/>
+  <!-- boleta -->
+  <path d="M318 214 h388 a42 42 0 0 1 42 42 v536 l-48.5 34 -48.5 -34 -48.5 34 -48.5 -34 -48.5 34 -48.5 -34 -48.5 34 -48.5 -34 -48.5 34 -48.5 -34 V256 a42 42 0 0 1 42 -42 z" fill="#FFFFFF"/>
+  <!-- líneas de detalle -->
+  <rect x="352" y="300" width="220" height="34" rx="17" fill="#0B7F7C"/>
+  <rect x="352" y="380" width="320" height="24" rx="12" fill="#CFE3E2"/>
+  <rect x="352" y="436" width="260" height="24" rx="12" fill="#CFE3E2"/>
+  <rect x="352" y="492" width="300" height="24" rx="12" fill="#CFE3E2"/>
+  <rect x="352" y="572" width="140" height="30" rx="15" fill="#0A3F41"/>
+  <!-- sello de aprobado -->
+  <circle cx="704" cy="716" r="148" fill="#075E5C" opacity="0.25" transform="translate(6 14)"/>
+  <circle cx="704" cy="716" r="148" fill="#F7663A"/>
+  <circle cx="704" cy="716" r="148" fill="none" stroke="#FFFFFF" stroke-width="22"/>
+  <path d="M640 718 l44 44 l90 -96" fill="none" stroke="#FFFFFF" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

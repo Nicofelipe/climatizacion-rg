@@ -15,8 +15,8 @@
       "softwareKeyboardLayoutMode": "resize",
       "package": "cl.rg.climatizacion",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/clepit-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "foregroundImage": "./assets/images/clepit-adaptive.png",
+        "backgroundColor": "#0B7F7C"
       },
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -36,8 +36,8 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#FFFFFF",
-          "image": "./assets/images/clepit-icon.png",
-          "imageWidth": 180
+          "image": "./assets/images/clepit-mark.png",
+          "imageWidth": 160
         }
       ],
       "expo-font",

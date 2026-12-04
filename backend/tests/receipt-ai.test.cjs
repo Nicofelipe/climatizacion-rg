@@ -40,7 +40,7 @@ test('cuando no cuadran se avisa; exento y vouchers',()=>{
   const v=normalizeAiReading({isReceipt:false,documentType:'OTRO',total:5000,category:'OTROS',legibility:'MALA',doubts:[]},now);
   assert.equal(v.isReceipt,false);assert.match(v.warnings[0],/poco legible|no parece/);
   const otro=normalizeAiReading({isReceipt:true,documentType:'OTRO',total:5000,category:'OTROS',legibility:'BUENA',doubts:[]},now);
-  assert.equal(otro.documentType,'BOLETA');assert.match(otro.warnings[0],/Válido como boleta/);
+  assert.equal(otro.documentType,'BOLETA');assert.match(otro.warnings[0],/respaldo tributario/);
   assert.equal(normalizeAiReading({total:5000,vat:'mucho',category:'XX',legibility:'?',doubts:'no'},now).suggestedType,null);
 });
 
